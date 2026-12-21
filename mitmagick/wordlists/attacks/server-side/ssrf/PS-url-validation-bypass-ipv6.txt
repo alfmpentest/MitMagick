@@ -1,0 +1,3 @@
+[::%<attacker>]
+[::%25<attacker>]
+[v1.<attacker>]

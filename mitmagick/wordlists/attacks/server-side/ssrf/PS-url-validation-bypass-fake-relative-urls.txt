@@ -1,0 +1,62 @@
+	<attacker>
+@<attacker>
+http:@<attacker>
+https:@<attacker>
+///<attacker>
+//<attacker>
+/\<attacker>
+/&bsol;/<attacker>
+/&NewLine;/<attacker>
+/&sol;/<attacker>
+/&Tab;/<attacker>
+\\	\\<attacker>
+\/\/<attacker>
+\/<attacker>
+http:\\<attacker>\
+#<attacker>
+http:<attacker>
+https:<attacker>
+http://<attacker>
+http://<attacker>
+http://<attacker>
+http://<attacker>
+http://<attacker>
+http://<attacker>
+http://<attacker>
+http://<attacker>
+	http://<attacker>
+<attacker>
+\vhttp://<attacker>
+http://<attacker>
+http://<attacker>
+http://<attacker>
+http://<attacker>
+http://<attacker>
+http://<attacker>
+http://<attacker>
+http://<attacker>
+http://<attacker>
+http://<attacker>
+http://<attacker>
+http://<attacker>
+http://<attacker>
+http://<attacker>
+http://<attacker>
+http://<attacker>
+http://<attacker>
+http://<attacker>
+http://<attacker>
+ http://<attacker>
+h	ttp://<attacker>
+http	://<attacker>
+	http	://<attacker>
+http:/\<attacker>
+http:/\\<attacker>
+http:\\<attacker>
+http:\<attacker>
+http:/<attacker>
+http:/0/<attacker>
+​<attacker>
+⁠<attacker>
+­<attacker>
+\0http://<attacker>

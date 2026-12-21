@@ -1,0 +1,13 @@
+# Example robots.txt fixture for discovery-seed tests
+User-agent: *
+Disallow: /admin/
+Disallow: /private/
+Disallow: /cgi-bin/*.cgi
+Allow: /private/public-note.txt
+Disallow:            # empty Disallow = allow all (should not yield a seed)
+
+User-agent: BadBot
+Disallow: /
+
+Sitemap: https://example.com/sitemap.xml
+Sitemap: https://example.com/sitemap-news.xml.gz

@@ -1,0 +1,7 @@
+POST /api/login HTTP/1.1
+Host: example.com
+Content-Type: application/json
+User-Agent: mitmagick/2.1
+Accept: application/json
+
+{"user":"alice","remember":false}

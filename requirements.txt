@@ -1,0 +1,21 @@
+networkx>=3.0
+matplotlib>=3.7
+selenium>=4.0
+requests>=2.28
+beautifulsoup4>=4.11
+ollama>=0.1
+cryptography>=41        # HTTPS-interception CA + per-host leaf certs (proxy)
+Pillow>=9              # Site Structure tree node icons
+
+h2>=4.0                 # HTTP/2 single-packet attack for the race-condition
+#                         engine (mitmagick/raceengine.py). Degrades gracefully:
+#                         without it, 'singlepacket' falls back to last-byte sync.
+bcrypt>=3.2             # bcrypt hashes in Options ▸ Encrypt; without it only that
+#                         hash type is unavailable.
+
+# ── Optional ─────────────────────────────────────────────────────────────────
+# Enables the NTLM/Negotiate auth type (feature #8). Without it, NTLM auth is
+# shown as unavailable and the rest of MitMagick is unaffected. mTLS client-cert
+# auth needs no extra package (stdlib ssl). Install to enable:  pip install requests-ntlm
+# requests-ntlm>=1.2         # optional — NTLM auth (pulls pyspnego)
+PySocks

@@ -1,0 +1,8 @@
+# fuzzer file-generator fixture: comment + blank lines must be skipped
+admin
+login
+
+backup
+  config
+# another comment
+.env

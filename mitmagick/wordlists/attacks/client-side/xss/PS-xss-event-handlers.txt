@@ -1,0 +1,19 @@
+@keyframes x{from {left:0;}to {left: 1000px;}}:target {animation:10s ease-in-out 0s 1 x;}
+@keyframes x{}
+@keyframes slidein {}
+XSS
+test
+Click meXSS
+change meXSS
+Click
+00:00:05.000 XSS ">
+drag medrop here
+requires scrolling
+1337
+.scroll-container { overflow-x: scroll; scroll-snap-type: x mandatory; display: flex; width: 300px; } .scroll-item { flex: 0 0 500px; scroll-snap-align: start; } .scroll-item:first-child { animation: sample; animation-duration: 0.1s; } @keyframes sample { 100% { scroll-snap-align: none; } } Item 1Item 2
+select some text
+x
+:target {color: red;}
+:target {transform: rotate(180deg);}
+:target {color:red;}
+fetch('//xyz')
