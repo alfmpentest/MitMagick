@@ -202,6 +202,18 @@ class ConfigAiDialogTest(unittest.TestCase):
         self.d._wizard_model_var.set('qwen3:4b')
         self.assertEqual(self.d._gather()['wizard_model'], 'qwen3:4b')
 
+    def test_connected_server_with_no_models_says_so(self):
+        # A passed test on a server with no model at all: the dropdown reads
+        # '(no models installed)', not '(run Test first)', and it is not
+        # stored as a model name.
+        self.d._conn_result(rec(models=()))
+        self.assertEqual(self.d._model_btn._dd_options, ['(no models installed)'])
+        self.assertEqual(self.d._wizard_model_var.get(), '(no models installed)')
+        self.assertEqual(self.d._gather()['wizard_model'], '')
+        # Models installed later: the next test lists them.
+        self.d._conn_result(rec())
+        self.assertEqual(self._picks(), ['llama3.1:8b', 'qwen3:4b'])
+
     def test_placeholder_gathers_as_empty_model(self):
         # The untested placeholder is not stored as a model name.
         self.assertEqual(self.d._wizard_model_var.get(), self.d._NO_MODEL)
