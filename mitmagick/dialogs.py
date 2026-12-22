@@ -46,7 +46,7 @@ def _csrf_arg(enabled):
 # ─────────────────────────────────────────────
 # Settings dialog
 # ─────────────────────────────────────────────
-APP_VERSION = '1.1.2'    # shown in Settings ▸ About next to the name
+APP_VERSION = '1.1.3'    # shown in Settings ▸ About next to the name
 
 # Settings ▸ Change log: (version, one line per new feature / fix) for every
 # published version. Add the new version's lines here when publishing it; the
@@ -78,6 +78,9 @@ CHANGELOG = (
         'Status bar log line stays one line (line breaks removed)',
         "Ollama Model dropdown reads '(no models installed)' when a passed "
         'test finds no models',
+    )),
+    ('1.1.3', (
+        'App version and Change log updated on every publish',
     )),
 )
 

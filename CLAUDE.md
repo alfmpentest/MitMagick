@@ -29,7 +29,16 @@ found in:
 - local and remote branch names (`git branch -a`), and
 - merge commits on `main` (`git log main --merges --oneline`, "Merge branch 'N'").
 
-Create it from `main` with all the pending edits, then commit them there.
+Before committing, update the version in the code:
+
+- Set `APP_VERSION` in `mitmagick/dialogs.py` to the chosen version (no `v`).
+- Add the version to `CHANGELOG` in the same file: one line per new feature /
+  fix, the same items as the commit message.
+- Run `tests/test_version.py` and `tests/test_changelog_tab.py`, and update any
+  test that pins the old version number.
+
+Create it from `main` with all the pending edits (including the version
+update), then commit them there.
 
 ### 4. Commit message
 Format: `vX.Y.Z: <summary>`, then one line per item, nothing else:
