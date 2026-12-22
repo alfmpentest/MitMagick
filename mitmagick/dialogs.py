@@ -46,7 +46,7 @@ def _csrf_arg(enabled):
 # ─────────────────────────────────────────────
 # Settings dialog
 # ─────────────────────────────────────────────
-APP_VERSION = '1.1.3'    # shown in Settings ▸ About next to the name
+APP_VERSION = '1.1.4'    # shown in Settings ▸ About next to the name
 
 # Settings ▸ Change log: (version, one line per new feature / fix) for every
 # published version. Add the new version's lines here when publishing it; the
@@ -81,6 +81,9 @@ CHANGELOG = (
     )),
     ('1.1.3', (
         'App version and Change log updated on every publish',
+    )),
+    ('1.1.4', (
+        'Manage AI no longer cuts its buttons when opened with Claude selected',
     )),
 )
 
@@ -161,8 +164,9 @@ class _SettingsPopup(ModalToplevel):
         w, h = self._SIZE
         # Grow past the nominal size when the content needs more room (e.g. a
         # larger font), so nothing on the right/bottom edge gets cut.
-        w = max(w, self.winfo_reqwidth())
-        h = max(h, self.winfo_reqheight())
+        rw, rh = self._content_size()
+        w = max(w, rw)
+        h = max(h, rh)
         px = parent.winfo_rootx() + parent.winfo_width()  // 2 - w // 2
         py = parent.winfo_rooty() + parent.winfo_height() // 2 - h // 2
         self.geometry(f'{w}x{h}+{max(px, 0)}+{max(py, 0)}')
@@ -170,6 +174,11 @@ class _SettingsPopup(ModalToplevel):
     def _build_body(self, body):
         """Build the dialog's content into `body` (subclass hook)."""
         raise NotImplementedError
+
+    def _content_size(self):
+        """The (width, height) the content needs; the dialog is never smaller
+        (subclass hook, e.g. to size for a layout that isn't shown yet)."""
+        return self.winfo_reqwidth(), self.winfo_reqheight()
 
     def _build_buttons(self):
         """Build the Cancel / Apply / OK bar (all the same width), bottom right;
@@ -942,6 +951,25 @@ class AISettingsDialog(_SettingsPopup):
         self._align_pending = False
         self.bind('<Configure>', self._align_wizard_buttons_soon, add='+')
         self.after_idle(self._align_wizard_buttons)
+
+    def _content_size(self):
+        """Size for the Ollama layout even when the dialog opens on Claude: the
+        memory buttons and 'Log in to Claude' sit at the Ollama install
+        cluster's spots, so a Claude-sized (narrower) dialog cut them off. The
+        cluster and Ollama rows are shown just to measure, then hidden again."""
+        if self._provider_var.get() != 'Claude':
+            return super()._content_size()
+        self._irow.pack(side='left', padx=(self._IROW_GAP, 0))
+        for w in self._ollama_rows:
+            w.grid()
+        try:
+            self.update_idletasks()
+            return super()._content_size()
+        finally:
+            self._irow.pack_forget()
+            for w in self._ollama_rows:
+                w.grid_remove()
+            self.update_idletasks()
 
     def _align_wizard_buttons_soon(self, _event=None):
         """Coalesce the bursts of <Configure> events a resize fires into a single

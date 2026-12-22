@@ -1,6 +1,6 @@
 """Version is 1.0 wherever the app states it: the HAR `creator.version`
 (including the app's own export call, which passes no version). The About page
-shows the app version, 1.1.3, next to the name. No leftover 2.x version string anywhere in the
+shows the app version, 1.1.4, next to the name. No leftover 2.x version string anywhere in the
 shipped source/docs."""
 import os
 import re
@@ -27,14 +27,14 @@ class VersionTest(unittest.TestCase):
                          {'name': 'MitMagick', 'version': '1.0'})
 
     def test_about_shows_version_and_content(self):
-        """The About tab shows the title with the version (1.1.3), the
+        """The About tab shows the title with the version (1.1.4), the
         description and 'Tools used:' (widget-level check: test_about_tab.py)."""
         with open(os.path.join(_REPO, 'mitmagick', 'dialogs.py'),
                   encoding='utf-8') as f:
             src = f.read()
         about = src[src.index('def _tab_about'):]
         about = about[:about.index('\n    def ', 1)]
-        self.assertEqual(R.APP_VERSION, '1.1.3')
+        self.assertEqual(R.APP_VERSION, '1.1.4')
         self.assertIn("'v' + APP_VERSION", about)
         for text in ("'MitMagick'", "'AI-powered MitM proxy tool.'",
                      "'Tools used:'"):
