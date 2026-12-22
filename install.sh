@@ -163,7 +163,35 @@ if command -v tor >/dev/null 2>&1; then
     c_info "  Then set it up at Proxy ▸ Manage Tor (SOCKS 127.0.0.1:9050)."
 fi
 
-# ── 2c. Claude Code CLI (optional AI backend for the Wizard) ────────────────
+# ── 2c. Ollama server (default local AI backend for the Wizard) ─────────────
+# The pip "ollama" package above is only the Python client: the Wizard also
+# needs the Ollama server itself. Install it with the official installer (it
+# uses sudo itself and, where systemd runs, enables the `ollama` service). It's
+# optional — MitMagick runs without it, only the AI features stay inert — so
+# every step only warns on failure.
+if command -v ollama >/dev/null 2>&1; then
+    c_ok "Ollama: already installed"
+else
+    c_info "Installing the Ollama server (optional — the Wizard's default AI backend)…"
+    c_info "  (downloads several hundred MB; this can take a few minutes)"
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsSL https://ollama.com/install.sh | sh
+    elif command -v wget >/dev/null 2>&1; then
+        wget -qO- https://ollama.com/install.sh | sh
+    fi
+    if command -v ollama >/dev/null 2>&1; then
+        OLLAMA_VER="$(ollama --version 2>/dev/null | head -n1)"
+        c_ok "Ollama installed${OLLAMA_VER:+: $OLLAMA_VER}"
+        if ! command -v systemctl >/dev/null 2>&1 || [ ! -d /run/systemd/system ]; then
+            c_info "  No systemd here (e.g. WSL): start it yourself with  ollama serve &"
+        fi
+    else
+        c_warn "Ollama not installed — the Wizard's Ollama provider needs it."
+        c_warn "  Install it later:  curl -fsSL https://ollama.com/install.sh | sh"
+    fi
+fi
+
+# ── 2d. Claude Code CLI (optional AI backend for the Wizard) ────────────────
 # MitMagick's Wizard can run on Claude instead of a local Ollama model: the
 # "Claude" provider in Manage AI drives the `claude` CLI on its own login (no
 # API key). Install it here so that provider works out of the box. It's optional
@@ -200,7 +228,7 @@ else
     fi
 fi
 
-# ── 2d. llama.cpp (optional local engine + GGUF tools for the Wizard) ───────
+# ── 2e. llama.cpp (optional local engine + GGUF tools for the Wizard) ───────
 # Manage AI ▸ Provider Ollama ▸ Engine can run the Wizard on llama.cpp's
 # llama-server instead of Ollama (its OpenAI-style API); Install there downloads
 # GGUF models to ~/.mitmagick/models. Debian/Kali package it as llama.cpp-tools
