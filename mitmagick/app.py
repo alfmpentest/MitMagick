@@ -1687,10 +1687,23 @@ class app:
                 model=s.get('claude_model', 'default'),
                 temperature=s.get('temperature', 0.7),
             )
+        engine = s.get('ollama_engine') or 'ollama'
+        if engine != 'ollama':
+            # llama.cpp / Strata: the OpenAI-style API at the configured host.
+            return openai_local(
+                model=s.get('wizard_model', ''),
+                host=s.get('ollama_host', ''),
+                temperature=s.get('temperature', 0.7),
+                top_p=s.get('top_p'),
+                num_ctx=s.get('num_ctx'),
+                engine=engine,
+            )
         return ollama(
             model=s.get('wizard_model', ''),
             host=s.get('ollama_host', ''),
             temperature=s.get('temperature', 0.7),
+            top_p=s.get('top_p'),
+            num_ctx=s.get('num_ctx'),
         )
 
     @staticmethod

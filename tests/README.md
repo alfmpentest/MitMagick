@@ -46,7 +46,6 @@ Regression baseline (pre-existing code):
 | `test_history_layout.py` | History popup: quarter-screen minimum, annotation row and controls stay visible at it in every style and font size | Proxy History layout |
 | `test_styles.py` | style table, contrast, live switching and its round trip to Classic, Interface picker | Settings ▸ Interface ▸ Style |
 | `test_kb_portswigger.py` | knowledge base: the PortSwigger base loads (practice sections pruned), per-request relevant() search (content, budget), compact index, Wizard context carries the hits; bundled data: every lab has its solution, cheat-sheet lists payload-only (no dups/blank/CR), PS- copies in XSS/SQLi/SSRF/Open redirect | knowledge base |
-| `test_wizard_modelfile.py` | any Ollama model runs as the Wizard: Modelfile.wizard-ai SYSTEM + PARAMETERs sent with every request, Manage AI temperature wins, file edits picked up | model choice |
 | `test_wizard_disable.py` | Manage AI ▸ Wizard Enable/Disable: empty character place, plain text box, live toggle | Wizard without the character |
 | `test_auth_mutations.py` | existing 6 auth modes via `scan._auth_mutations` | #11 baseline (before NTLM/mTLS) |
 | `test_sitenode_roundtrip.py` | `SiteNode.to_dict`/`from_dict` JSON round-trip | #10 (JSON must not regress) |

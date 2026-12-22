@@ -4,6 +4,8 @@
 # --------------------
 # - installs system tools (apt) and Python deps (pip --break-system-packages)
 # - installs the Claude Code CLI (optional AI backend for the Wizard)
+# - installs llama.cpp's llama-server + llama-gguf-split (optional, for the Wizard's
+#   local engines and GGUF models)
 # - installs MitMagick to ~/.mitmagick
 # - adds a permanent `mitmagick` alias to your shell rc
 # - generates a Chicago95-style window-with-magnifier icon
@@ -198,6 +200,30 @@ else
     fi
 fi
 
+# ── 2d. llama.cpp (optional local engine + GGUF tools for the Wizard) ───────
+# Manage AI ▸ Provider Ollama ▸ Engine can run the Wizard on llama.cpp's
+# llama-server instead of Ollama (its OpenAI-style API); Install there downloads
+# GGUF models to ~/.mitmagick/models. Debian/Kali package it as llama.cpp-tools
+# (llama-cli, llama-server, llama-bench, llama-quantize) and llama.cpp-tools-extra
+# (llama-gguf-split, which Install also needs with the OLLAMA engine: big models
+# come split in parts, which Ollama can't pull, so they are merged and imported).
+# Optional: only warns. Strata, the other OpenAI-style engine offered, ships its
+# own GPU-specific installer, so it is NOT installed here — see the end notes.
+for pkg in llama.cpp-tools llama.cpp-tools-extra; do
+    case "$pkg" in
+        llama.cpp-tools)       bin=llama-server ;;
+        llama.cpp-tools-extra) bin=llama-gguf-split ;;
+    esac
+    if command -v "$bin" >/dev/null 2>&1; then
+        c_ok "llama.cpp: $bin already installed"
+    elif $SUDO apt-get install -y "$pkg" >/dev/null 2>&1; then
+        c_ok "apt: $pkg ($bin)"
+    else
+        c_warn "$pkg not installed (optional — $bin, for Manage AI's GGUF models)."
+        c_warn "  Install it later:  sudo apt install $pkg"
+    fi
+done
+
 # ── 3. Install MitMagick ─────────────────────────────────────────────────────
 c_info "Installing MitMagick to $INSTALL_DIR"
 mkdir -p "$INSTALL_DIR"
@@ -221,10 +247,9 @@ fi
 # built by build-surface-data.py, loaded via resource_path).
 [ -f "$SCRIPT_DIR/mitmagick_surface_data.json" ] && \
     cp -f "$SCRIPT_DIR/mitmagick_surface_data.json" "$INSTALL_DIR/"
-# The Wizard's instruction file: its SYSTEM prompt + PARAMETERs are sent with
-# every chat, whichever Ollama model Manage AI picks (loaded via resource_path).
-[ -f "$SCRIPT_DIR/Modelfile.wizard-ai" ] && \
-    cp -f "$SCRIPT_DIR/Modelfile.wizard-ai" "$INSTALL_DIR/"
+# Models run raw (no Modelfile / persona): remove the instruction file and the
+# model build script an older install left behind.
+rm -f "$INSTALL_DIR/Modelfile.wizard-ai" "$INSTALL_DIR/build-mitmagick-ai.sh"
 # Wizard knowledge base, bundled in the repo so every install carries it: the
 # PortSwigger base (all Academy labs + cheat-sheet payloads, built by
 # build-portswigger-data.py). aiclient.KnowledgeBase loads it via resource_path.
@@ -376,6 +401,16 @@ echo "    • Run from a new terminal:   mitmagick"
 echo "      (or in this one:           $ALIAS_CMD )"
 echo "    • Or launch it from the applications menu (search 'MitMagick')."
 echo "    • Reload your shell to pick up the alias:  source your rc, or open a new terminal."
+echo "    • AI models run raw (no Modelfile / persona): in Manage AI pick one under Install"
+echo "      ((O) = its abliterated variant), click Install model, then Test Connection and"
+echo "      set it as the Model. Temp / top_p / num_ctx are the Sampling sliders there."
+echo "    • Local engines (Manage AI ▸ Engine): Ollama, llama.cpp or Strata. MitMagick's proxy"
+echo "      listens on :8080, which is also llama-server's and Strata's default — run them"
+echo "      on another port (e.g. llama-server -m <model.gguf> --port 8081) and set Host."
+echo "      Install offers every Unsloth GGUF chat model on Hugging Face (plus abliterated"
+echo "      ones) for all three engines; llama.cpp / Strata get the files in"
+echo "      ~/.mitmagick/models."
+echo "    • Strata (optional, supported GPUs only): https://github.com/Niko1221/Strata#install"
 if command -v claude >/dev/null 2>&1 || [ -x "$HOME/.local/bin/claude" ]; then
     echo "    • Claude backend (optional): open a new terminal and run 'claude' once to log in,"
     echo "      then choose Claude as the Provider in Manage AI. Ollama is the default backend."

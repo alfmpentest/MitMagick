@@ -46,7 +46,7 @@ def _csrf_arg(enabled):
 # ─────────────────────────────────────────────
 # Settings dialog
 # ─────────────────────────────────────────────
-APP_VERSION = '1.0.0'    # shown in Settings ▸ About next to the name
+APP_VERSION = '1.1.0'    # shown in Settings ▸ About next to the name
 
 
 def _about_hat_photo(target_px=28):
@@ -550,7 +550,7 @@ class AISettingsDialog(_SettingsPopup):
     CLI), test the connection (its result is kept between sessions), toggle the
     Wizard character, and clear the Wizard's chat history / distilled memory."""
     _TITLE = 'Manage AI'
-    _SIZE = (655, 250)
+    _SIZE = (655, 320)
     _NO_MODEL = '(run Test first)'   # Ollama placeholder until models load
     # Gaps of the Ollama install cluster (right of Provider): before the cluster,
     # after the 'Install:' label, and before the Install-model button. Shared by
@@ -582,7 +582,7 @@ class AISettingsDialog(_SettingsPopup):
         # selection. INLBLW is the fixed width of the inline 'Install:' / 'Host:'
         # labels, so the install dropdown and the Host textline left-align.
         LBLW, FIELDW = 12, 22
-        INSTW = max(len(m) for m in OLLAMA_INSTALLABLE) + 3
+        INSTW = 23     # catalog names are cut to fit (see _dd_short below)
         INLBLW = len('Install:')
         row = 0
 
@@ -661,11 +661,18 @@ class AISettingsDialog(_SettingsPopup):
         self._install_lbl = tk.Label(self._irow, text='Install:', bg=C['bg'],
                                      font=C['font_b'], anchor='w', width=INLBLW)
         self._install_lbl.pack(side='left', padx=(0, self._ILBL_GAP))
-        self._install_var = tk.StringVar(value=OLLAMA_INSTALLABLE[0])
-        i_opts, i_divs = ollama_model_sections(list(OLLAMA_INSTALLABLE))
+        # The model last picked to install (saved), else the default; the list
+        # is filled (sized and rated) by _sync_engine_state.
+        saved_install = self.settings.get('gguf_install') or DEFAULT_INSTALL
+        self._install_var = tk.StringVar(value=saved_install)
+        i_opts, i_divs = [saved_install], set()
         self._install_btn = styled_dropdown(
             self._irow, self._install_var, i_opts, width=INSTW, dividers=i_divs)
         self._install_btn.pack(side='left')
+        # A catalog name longer than the button is shown cut (the list shows it
+        # whole), so a long GGUF name never stretches the dialog.
+        self._install_btn._dd_short = lambda v, n=INSTW - 4: fit_text(
+            gguf_label_name(v), n)
         # Sized (in characters) to fit the WIDEST of its own label and the
         # 'Clear AI memory' button that _align_wizard_buttons places over it —
         # otherwise that button inherits a too-narrow width and gets cut.
@@ -676,8 +683,11 @@ class AISettingsDialog(_SettingsPopup):
                                command=self._install_model)
         self._install_go.pack(side='left', padx=(self._IGO_GAP, 0))
         attach_tooltip(self._install_btn,
-                       'A model to pull onto the Ollama server. Downloads can be '
-                       'several GB; once installed it joins the Model list below.')
+                       'Every chat model Unsloth publishes as GGUF on Hugging Face, '
+                       'one section per model with all its versions, at the Quant '
+                       'below. Ollama: pulled onto the server (joins the Model '
+                       'list). llama.cpp / Strata: downloaded to ~/.mitmagick/'
+                       'models. Downloads can be tens of GB.')
 
         # Claude login (right of Provider, Claude only): starts the CLI sign-in
         # silently (opens the browser). Packed into _prow by _sync_provider.
@@ -703,15 +713,28 @@ class AISettingsDialog(_SettingsPopup):
             saved_model = ''
         self._wizard_model_var = tk.StringVar(value=saved_model or self._NO_MODEL)
         # Model dropdown as wide as Provider/Host (FIELDW).
+        # Built on the placeholder: a long saved name (hf.co/…) shown before
+        # _dd_short is set would grow the button for good.
         self._model_btn = styled_dropdown(
-            self._orow, self._wizard_model_var,
-            [saved_model] if saved_model else [self._NO_MODEL], width=FIELDW)
+            self._orow, self._wizard_model_var, [self._NO_MODEL], width=FIELDW)
         self._model_btn.pack(side='left')
+        # Models are shown by the name the Install list uses (the server's own
+        # name, e.g. hf.co/<org>/<Repo>-GGUF:<quant>, stays the value), and both
+        # the button and its list keep one fixed width: long names are cut.
+        self._model_names = {}
+        self._model_btn._dd_label = self._model_shown
+        self._model_btn._dd_fixed = True
+        self._model_btn._dd_short = lambda v, n=FIELDW - 4: fit_text(
+            self._model_shown(v), n)
+        self._model_btn._dd_chars = FIELDW       # never wider than this
+        self._wizard_model_var.set(saved_model or self._NO_MODEL)
+        fill_dropdown(self._model_btn, [saved_model] if saved_model
+                      else [self._NO_MODEL])
         attach_tooltip(self._model_btn,
                        'The Ollama model the Wizard chats through — any standard '
                        'model on the server. Lists them (grouped by family) after '
                        'a successful Test Connection, and reads "ERR: not connected" '
-                       'if it fails; the Wizard persona is applied to your pick.')
+                       'if it fails. Names are the ones the Install list uses.')
         self._host_inline_lbl = tk.Label(self._orow, text='Host:', bg=C['bg'],
                                          font=C['font_b'], anchor='w', width=INLBLW)
         self._host_inline_lbl.pack(side='left', padx=(12, 6))
@@ -728,6 +751,92 @@ class AISettingsDialog(_SettingsPopup):
         attach_tooltip(self._host_entry, 'Base URL of the Ollama server (default '
                                          'http://localhost:11434).')
 
+        # ── Line 3 (Ollama only) — Engine, with its line-mate on the right: the
+        #    GGUF Quant applied when installing a Hugging Face GGUF model. ──
+        eng_row = cfg_row + 1
+        self._engine_lbl = _lbl('Engine:', eng_row)
+        self._erow = tk.Frame(page, bg=C['bg'])
+        self._erow.grid(row=eng_row, column=1, sticky='ew', pady=5)
+        self._engine_var = tk.StringVar(
+            value=engine_label(self.settings.get('ollama_engine', 'ollama')))
+        self._engine_btn = styled_dropdown(
+            self._erow, self._engine_var,
+            [lbl for lbl, _k in OLLAMA_ENGINES],
+            command=lambda _v: self._sync_engine(), width=FIELDW)
+        self._engine_btn.pack(side='left')
+        attach_tooltip(self._engine_btn,
+                       'The local engine serving the model. Ollama: its own API '
+                       '(Install pulls models onto it). llama.cpp (llama-server) '
+                       'and Strata: the OpenAI-style /v1 API at Host (Install '
+                       'downloads the GGUF to ~/.mitmagick/models; start the '
+                       'server with it, e.g. llama-server -m <file> --port 8081 — '
+                       '8080 is the MitMagick proxy). Host is never changed for you.')
+        self._quant_lbl = tk.Label(self._erow, text='Quant:', bg=C['bg'],
+                                   font=C['font_b'], anchor='w', width=INLBLW)
+        self._quant_lbl.pack(side='left', padx=(12, 6))
+        quant = self.settings.get('gguf_quant', DEFAULT_GGUF_QUANT)
+        self._quant_var = tk.StringVar(
+            value=quant if quant in GGUF_QUANTS else DEFAULT_GGUF_QUANT)
+        self._quant_btn = styled_dropdown(
+            self._erow, self._quant_var, list(GGUF_QUANTS),
+            command=lambda _v: self._sync_engine_state(),
+            width=max(len(q) for q in GGUF_QUANTS) + 5)
+        self._quant_btn.pack(side='left')
+        attach_tooltip(self._quant_btn,
+                       'GGUF quantization used by Install: 4-bit or higher only, '
+                       'as 3-bit '
+                       'loses too much quality. UD-IQ4_XS is the smallest, UD-Q4_K_M '
+                       'the standard 4-bit, UD-Q4_K_XL the most accurate. The '
+                       'Install list shows each model\'s size at this quant.')
+
+        # ── Line 4 (Ollama only) — the detected hardware the install list is
+        #    rated against (✓ fits the GPU · ◐ needs RAM offload · ✗ too big). ──
+        hw_row = eng_row + 1
+        self._hw_lbl = _lbl('Hardware:', hw_row)
+        self._hw_text = tk.Label(page, text=hardware_summary(HW_INFO[0]),
+                                 bg=C['bg'], font=C['font'], anchor='w')
+        self._hw_text.grid(row=hw_row, column=1, sticky='w', pady=5)
+        attach_tooltip(self._hw_text,
+                       'Detected GPU (VRAM) and system RAM. Whether a model runs is '
+                       'about memory, not speed: in the Install list ✓ = fits in '
+                       'the GPU (fast), ◐ = fits in GPU + RAM (part runs on the '
+                       'CPU, slower), ✗ = too big for this machine. Sizes are '
+                       'estimates at the chosen Quant.')
+
+        # ── Line 5 (Ollama only) — sampling sliders, side by side: temperature,
+        #    top_p and the context window (num_ctx), each with its value. ──
+        smp_row = hw_row + 1
+        self._smp_lbl = _lbl('Sampling:', smp_row)
+        self._srow = tk.Frame(page, bg=C['bg'])
+        self._srow.grid(row=smp_row, column=1, sticky='w', pady=2)
+
+        def num(key, default, lo, hi):
+            try:
+                return min(hi, max(lo, float(self.settings.get(key, default))))
+            except (TypeError, ValueError):
+                return default
+        self._temp_var = tk.DoubleVar(value=num('temperature', 0.7, 0.0, 2.0))
+        self._top_p_var = tk.DoubleVar(value=num('top_p', 0.95, 0.05, 1.0))
+        ctx = int(num('num_ctx', 8192, NUM_CTX_STEPS[0], NUM_CTX_STEPS[-1]))
+        self._ctx_var = tk.IntVar(value=min(
+            range(len(NUM_CTX_STEPS)), key=lambda i: abs(NUM_CTX_STEPS[i] - ctx)))
+        self._temp_scale = self._slider(
+            'Temp', self._temp_var, 0.0, 2.0, 0.05, lambda v: '%.2f' % v,
+            'Temperature: randomness of the replies. Low (0.2-0.5) = focused and '
+            'repeatable, high (1+) = more varied. Default 0.7.')
+        self._top_p_scale = self._slider(
+            'top_p', self._top_p_var, 0.05, 1.0, 0.05, lambda v: '%.2f' % v,
+            'top_p (nucleus sampling): only the most likely words whose chances '
+            'add up to this are considered. Lower = safer wording. Default 0.95.')
+        self._ctx_scale = self._slider(
+            'num_ctx', self._ctx_var, 0, len(NUM_CTX_STEPS) - 1, 1,
+            lambda v: '%dK' % (NUM_CTX_STEPS[int(round(v))] // 1024),
+            'num_ctx: the context window in tokens — how much chat, page and '
+            'knowledge-base text the model sees at once. Bigger uses more memory '
+            '(and slows a model that already needs RAM offload). Applied by '
+            'Ollama per chat; llama.cpp / Strata take it when the server starts '
+            '(llama-server -c). Default 8K.')
+
         # Claude model: same row/column as Model+Host, so Provider keeps its place.
         self._cmodel_lbl = _lbl('Model:', cfg_row)
         c_opts, c_divs = claude_model_sections()
@@ -741,9 +850,12 @@ class AISettingsDialog(_SettingsPopup):
                        "'Default' leaves the choice to the CLI.")
         # grid-managed rows per provider (the install cluster / login button are
         # pack-managed inside _prow and toggled separately in _sync_provider).
-        self._ollama_rows = (self._omodel_lbl, self._orow)
+        self._ollama_rows = (self._omodel_lbl, self._orow,
+                             self._engine_lbl, self._erow,
+                             self._hw_lbl, self._hw_text,
+                             self._smp_lbl, self._srow)
         self._claude_rows = (self._cmodel_lbl, self._claude_model_btn)
-        row += 1
+        row += 4
 
         # (Test Connection and the status indicator live in the bottom button bar,
         #  on the Apply line — see _build_left_buttons.)
@@ -754,7 +866,7 @@ class AISettingsDialog(_SettingsPopup):
         self._sync_provider()
         self._host_var.trace_add('write', lambda *_a: (
             self._provider_var.get() != 'Claude'
-            and self._show_test(ollama_test_for(self._host_var.get()))))
+            and self._show_test(self._ollama_test())))
         # Align the two memory buttons over the install cluster, and stretch the
         # Host entry to the Install-model button — once the geometry is settled,
         # and again whenever the dialog is resized.
@@ -836,6 +948,10 @@ class AISettingsDialog(_SettingsPopup):
             go_right = wrow.winfo_rootx() + mx + max(mw, mem.winfo_reqwidth())
             orow_right = orow.winfo_rootx() + orow.winfo_width()
             spacer_w = max(0, orow_right - go_right)
+            # Never more than the row's spare room: a spacer that overflows the
+            # row widens the dialog, which widens the spacer again, without end.
+            others = orow.winfo_reqwidth() - int(self._host_spacer.cget('width'))
+            spacer_w = min(spacer_w, max(0, orow.winfo_width() - others))
             if int(self._host_spacer.cget('width')) != spacer_w:
                 self._host_spacer.configure(width=spacer_w)
         except tk.TclError:
@@ -854,6 +970,12 @@ class AISettingsDialog(_SettingsPopup):
         """A model's name as listed: Ollama's implicit ':latest' tag dropped."""
         name = (name or '').strip()
         return name[:-len(':latest')] if name.endswith(':latest') else name
+
+    def _model_shown(self, value):
+        """The text the Model dropdown shows for a served model name."""
+        if value in (self._NO_MODEL, self._ERR_MODEL):
+            return value
+        return self._model_names.get(value) or model_display_name(value)
 
     def _show_test(self, rec):
         """Report a test result in the ACTIVE provider's Model dropdown (there is
@@ -889,6 +1011,7 @@ class AISettingsDialog(_SettingsPopup):
             if cur and cur not in models:
                 models.append(cur)
             opts, divs = ollama_model_sections(models)
+            self._model_names = model_display_names(models)
         elif cur:
             opts, divs = [cur], set()        # untested: keep the saved pick
         else:
@@ -915,11 +1038,118 @@ class AISettingsDialog(_SettingsPopup):
         else:
             self._claude_login_btn.place_forget()
             self._irow.pack(side='left', padx=(self._IROW_GAP, 0))
-            self._show_test(ollama_test_for(self._host_var.get()))
+            self._show_test(self._ollama_test())
+            self._sync_engine_state()
         # The install cluster just appeared/vanished — re-place the memory
         # buttons and re-trim the Host entry for the new layout (if built).
         if getattr(self, '_wrow', None) is not None:
             self.after_idle(self._align_wizard_buttons)
+
+    def _slider(self, label, var, lo, hi, step, fmt, tip):
+        """One labelled slider of the Sampling row: 'label [====|===] value',
+        packed left-to-right into the row (Chicago-95 look: sunken trough,
+        raised thumb, the value shown beside it)."""
+        cell = tk.Frame(self._srow, bg=C['bg'])
+        cell.pack(side='left', padx=(0, 14))
+        tk.Label(cell, text=label, bg=C['bg'], font=C['font'],
+                 anchor='w').pack(side='left', padx=(0, 4))
+        val = tk.Label(cell, text=fmt(var.get()), bg=C['bg'], font=C['font'],
+                       width=5, anchor='w')
+        scale = tk.Scale(cell, variable=var, from_=lo, to=hi, resolution=step,
+                         orient='horizontal', showvalue=False, length=88,
+                         sliderlength=14, width=12, bd=1, relief='sunken',
+                         sliderrelief='raised', bg=C['bg'], troughcolor=C['window'],
+                         activebackground=C['bg'], highlightthickness=0,
+                         command=lambda v: val.config(text=fmt(float(v))))
+        scale.pack(side='left')
+        val.pack(side='left', padx=(4, 0))
+        for w in (cell, scale, val):
+            attach_tooltip(w, tip)
+        return scale
+
+    def _ollama_test(self):
+        """The last test of the shown host with the shown engine (or None)."""
+        return ollama_test_for(self._host_var.get(),
+                               engine=engine_key(self._engine_var.get()))
+
+    def _sync_engine(self):
+        """An Engine change: refill the install list for the engine and show its
+        last test. Host is left exactly as the user set it."""
+        self._sync_engine_state()
+        self._show_test(self._ollama_test())
+
+    def _sync_engine_state(self):
+        """The install list — the same for every engine: the whole Hugging Face
+        GGUF catalog, one section per model with all its versions. Ollama pulls
+        the pick onto the server; llama.cpp and Strata get the GGUF file
+        downloaded. The catalog shows from its cache at once and is refreshed
+        from Hugging Face once per dialog."""
+        self._detect_hardware()
+        opts, divs = gguf_catalog_sections(
+            load_gguf_catalog(), self._quant_var.get(), HW_INFO[0],
+            load_gguf_abliterated())
+        # Keep the picked model across a refill (its row's size/mark change
+        # with the quant or hardware); start on Qwen4-35B-A3B otherwise.
+        cur = gguf_label_name(self._install_var.get())
+        by_name = {gguf_label_name(o): o for o in opts if o not in divs}
+        pick = by_name.get(cur) or by_name.get(DEFAULT_INSTALL)
+        if pick:
+            self._install_var.set(pick)
+        self._fetch_gguf_catalog()
+        self._show_hardware()
+        try:
+            self._install_btn._dd_dividers = divs
+            fill_dropdown(self._install_btn, opts)
+        except tk.TclError:
+            pass
+
+    def _detect_hardware(self):
+        """Detect the GPU / VRAM / RAM once per session on a worker thread, then
+        re-rate the install list."""
+        if HW_INFO[0] is not None or getattr(self, '_hw_detecting', False):
+            return
+        self._hw_detecting = True
+        inbox = UiInbox.of(self)
+
+        def worker():
+            HW_INFO[0] = detect_hardware()
+            inbox.post(self._sync_engine_state)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _show_hardware(self):
+        """The Hardware line: the detected GPU / RAM, plus a note when Strata is
+        the engine and does not list this GPU."""
+        text = hardware_summary(HW_INFO[0])
+        if engine_key(self._engine_var.get()) == 'strata' \
+                and strata_supports(HW_INFO[0]) is False:
+            text += '  (not a Strata-supported GPU)'
+        try:
+            self._hw_text.config(text=text)
+        except tk.TclError:
+            pass
+
+    def _fetch_gguf_catalog(self):
+        """Refresh the GGUF catalog from Hugging Face on a worker thread (once per
+        dialog), then refill the install list."""
+        if getattr(self, '_gguf_fetching', False) or not REQUESTS_AVAILABLE:
+            return
+        self._gguf_fetching = True
+        inbox = UiInbox.of(self)
+
+        def worker():
+            try:
+                fetch_gguf_catalog()
+            except Exception as e:
+                log_event('✖ AI: GGUF model list not refreshed from Hugging '
+                          'Face: %s' % e)
+                return
+
+            def done():
+                self._sync_engine_state()
+            inbox.post(done)
+
+        threading.Thread(target=worker, daemon=True).start()
 
     def _claude_login(self):
         """Start the Claude Code CLI sign-in SILENTLY — no terminal. The CLI opens
@@ -928,35 +1158,93 @@ class AISettingsDialog(_SettingsPopup):
         launch_claude_login()
 
     def _install_model(self):
-        """Pull the selected model onto the Ollama server in the background. The
-        Install button shows progress; on success the model joins the Model list
-        (via a fresh Test Connection of the same host)."""
-        model = self._install_var.get().strip()
-        if not model or not OLLAMA_AVAILABLE:
+        """Install the selected model in the background. Ollama engine: pull it
+        onto the server from Hugging Face at the chosen Quant (a split GGUF is
+        downloaded, merged and imported — see ollama_install_gguf), and on success
+        it joins the Model list (via a fresh Test Connection of the same host).
+        llama.cpp / Strata: download the GGUF at the chosen Quant to
+        ~/.mitmagick/models, for the server to be started with."""
+        name, quant = self._install_var.get().strip(), self._quant_var.get()
+        engine = engine_key(self._engine_var.get())
+        if not name:
             return
+        # Never blocked: every incompatibility is shown, the user decides.
+        warns = install_warnings(name, quant, engine, HW_INFO[0],
+                                 norm_ollama_host(self._host_var.get()),
+                                 self._ollama_test())
+        if warns and not self.run_child_dialog(
+                messagebox.askyesno, 'Install warning',
+                '%s (%s):\n\n%s\n\nInstall anyway?' % (
+                    gguf_label_name(name), quant,
+                    '\n\n'.join('• ' + w for w in warns)),
+                icon='warning'):
+            return
+        label = gguf_label_name(name)
         try:
-            self._install_go.config(text='Installing…', state='disabled')
+            self._install_go.config(
+                text='Installing…' if engine == 'ollama' else 'Downloading…',
+                state='disabled')
         except tk.TclError:
             return
         host = norm_ollama_host(self._host_var.get())
+        # The install log: the startup popup's log box + block bar + ok/fail
+        # mark, without its banner. Fed from the worker through the inbox.
+        cancel = threading.Event()        # the popup's Abort sets it
+        pop = ProgressPopup(self, title='Install model — %s %s' % (label, quant),
+                            expected_steps=100, banner=False, close_ms=1500,
+                            keep_on_fail=True, on_abort=cancel.set)
+        pop.log('%s %s → %s' % (label, quant, engine_label(engine) + (
+            ' (%s)' % host if engine == 'ollama'
+            else ' (download to %s)' % GGUF_MODELS_DIR)))
+        self._install_pop = pop
         inbox = UiInbox.of(self)
 
+        def progress(msg=None, frac=None):
+            def ui():
+                if msg:
+                    pop.log(msg, advance=0)
+                if frac is not None:
+                    pop.set_progress(frac)
+                    pop.set_status('%d%%' % round(frac * 100))
+            inbox.post(ui)
+
         def worker():
-            ok, msg = ollama_pull(host, model)
-            if not ok:
-                log_event('✖ AI (Ollama pull %s): %s' % (model, msg))
-            inbox.post(lambda: self._install_done(ok, host))
+            if engine == 'ollama':
+                ok, msg = ollama_install_gguf(host, name, quant,
+                                              progress=progress, cancel=cancel)
+                line = ('✔ AI (Ollama install %s %s): %s' if ok else
+                        '✖ AI (Ollama install %s %s): %s') % (label, quant, msg)
+            else:
+                ok, msg = gguf_download(name, quant, progress=progress,
+                                        cancel=cancel)
+                line = ('✔ AI: downloaded %s %s → %s (start llama-server / '
+                        'Strata with this file)' if ok else
+                        '✖ AI (download %s %s): %s') % (label, quant, msg)
+            log_event(line)
+            done_msg = (('Installed: %s' % msg) if engine == 'ollama'
+                        else 'Downloaded: %s — start %s with this file.'
+                        % (msg, engine_label(engine))) if ok else (
+                'Aborted — nothing was installed.' if msg == ABORTED
+                else 'Failed: %s' % msg)
+
+            def end():
+                pop.finish(ok=ok, msg=done_msg)
+                # a failure stays in the popup (red X + the error), no 2nd popup
+                self._install_done(ok and engine == 'ollama', host)
+            inbox.post(end)
 
         threading.Thread(target=worker, daemon=True).start()
 
     def _install_done(self, ok, host):
         """Main-thread end of an install: restore the button and, on success,
-        refresh the Model list if the host is still the one we pulled onto."""
+        refresh the Model list if the host is still the one we pulled onto. (The
+        outcome itself is in the Install popup.)"""
         try:
             self._install_go.config(text='Install model', state='normal')
         except tk.TclError:
             return
         if ok and self._provider_var.get() != 'Claude' \
+                and engine_key(self._engine_var.get()) == 'ollama' \
                 and norm_ollama_host(self._host_var.get()) == host:
             self._test_connection()
 
@@ -983,11 +1271,11 @@ class AISettingsDialog(_SettingsPopup):
             self.on_clear_wizard_memory()
 
     def _gather(self) -> dict:
-        """The AI keys (provider, Ollama model/host, Claude model, Wizard toggle).
-        Temperature has no control any more — its saved value is left untouched."""
+        """The AI keys (provider, Ollama model/host/engine/GGUF quant + the model
+        picked to install, the sampling sliders, Claude model, Wizard toggle)."""
         model = self._wizard_model_var.get().strip()
-        if model in (self._NO_MODEL, self._ERR_MODEL):   # placeholders, not a pick
-            model = ''
+        if model in (self._NO_MODEL, self._ERR_MODEL):   # placeholders, not a pick:
+            model = self.settings.get('wizard_model', '')  # keep the saved model
         clabel = self._claude_model_var.get()
         claude_model = (self.settings.get('claude_model', 'default')
                         if clabel == self._ERR_MODEL      # keep the saved choice
@@ -997,6 +1285,12 @@ class AISettingsDialog(_SettingsPopup):
             else 'ollama',
             'wizard_model': model,
             'ollama_host': self._host_var.get().strip().rstrip('/'),
+            'ollama_engine': engine_key(self._engine_var.get()),
+            'gguf_quant': self._quant_var.get(),
+            'gguf_install': gguf_label_name(self._install_var.get()),
+            'temperature': round(float(self._temp_var.get()), 2),
+            'top_p': round(float(self._top_p_var.get()), 2),
+            'num_ctx': NUM_CTX_STEPS[int(self._ctx_var.get())],
             'claude_model': claude_model,
             'wizard_enabled': self._wizard_enabled_var.get() == 'enable',
         }
@@ -1010,16 +1304,20 @@ class AISettingsDialog(_SettingsPopup):
             self._test_claude()
             return
         host = norm_ollama_host(self._host_var.get())
+        engine = engine_key(self._engine_var.get())
+        url = (f'{host}/api/tags' if engine == 'ollama'
+               else openai_base(host) + '/v1/models')
         # The test request itself, as sent.
-        log_event('AI test connection (Ollama %s) → request: GET %s/api/tags'
-                  % (host, host))
+        log_event('AI test connection (%s %s) → request: GET %s'
+                  % (engine_label(engine), host, url))
 
         def fail(msg):
-            return {'host': host, 'ok': False, 'msg': '✗  ' + msg, 'models': []}
+            return {'host': host, 'engine': engine, 'ok': False,
+                    'msg': '✗  ' + msg, 'models': []}
         if not REQUESTS_AVAILABLE:
             self._conn_result(fail('requests not installed'))
             return
-        if not OLLAMA_AVAILABLE:
+        if engine == 'ollama' and not OLLAMA_AVAILABLE:
             self._conn_result(fail('ollama library not installed'))
             return
         inbox = UiInbox.of(self)
@@ -1027,11 +1325,14 @@ class AISettingsDialog(_SettingsPopup):
         def worker():
             detail = ''
             try:
-                r = requests.get(f'{host}/api/tags', timeout=6)
-                r.raise_for_status()
-                models = sorted(m.get('name', '') for m in
-                                r.json().get('models', []) if m.get('name'))
-                rec = {'host': host, 'ok': True,
+                if engine == 'ollama':
+                    r = requests.get(url, timeout=6)
+                    r.raise_for_status()
+                    models = sorted(m.get('name', '') for m in
+                                    r.json().get('models', []) if m.get('name'))
+                else:
+                    models = openai_list_models(host)
+                rec = {'host': host, 'engine': engine, 'ok': True,
                        'msg': f'●  Connected — {len(models)} model(s)',
                        'models': models}
             except Exception as e:
@@ -1052,7 +1353,7 @@ class AISettingsDialog(_SettingsPopup):
             '✔' if ok else '✖', provider, target,
             'success' if ok else 'failure', msg or ('OK' if ok else 'failed'))
         models = (rec or {}).get('models') or []
-        if ok and provider == 'Ollama' and models:
+        if ok and provider != 'Claude,' and models:
             line += ' [%s]' % ', '.join(models[:20]) + (
                 ' …' if len(models) > 20 else '')
         if detail and not ok:
@@ -1064,11 +1365,14 @@ class AISettingsDialog(_SettingsPopup):
         (`rec` = {'host', 'ok', 'msg', 'models'}) for the status-bar badge, keep it
         in the settings file, and show it (unless the host was edited
         meanwhile). `detail` is the error text of a failed connect."""
-        self._log_test('Ollama', rec.get('host', ''), rec, detail)
+        self._log_test(engine_label(rec.get('engine', 'ollama')),
+                       rec.get('host', ''), rec, detail)
         mark_ai_tested('ollama', rec)
         set_ollama_test(rec)
         try:
-            if norm_ollama_host(self._host_var.get()) == rec.get('host'):
+            if norm_ollama_host(self._host_var.get()) == rec.get('host') \
+                    and engine_key(self._engine_var.get()) \
+                    == rec.get('engine', 'ollama'):
                 self._show_test(rec)
         except tk.TclError:
             pass
