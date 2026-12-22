@@ -46,7 +46,56 @@ def _csrf_arg(enabled):
 # ─────────────────────────────────────────────
 # Settings dialog
 # ─────────────────────────────────────────────
-APP_VERSION = '1.1.0'    # shown in Settings ▸ About next to the name
+APP_VERSION = '1.1.2'    # shown in Settings ▸ About next to the name
+
+# Settings ▸ Change log: (version, one line per new feature / fix) for every
+# published version. Add the new version's lines here when publishing it; the
+# tab sorts them by version number, so the order here doesn't matter.
+CHANGELOG = (
+    ('1.0.0', (
+        'First release.',
+    )),
+    ('1.1.0', (
+        'llama.cpp and Strata engines beside Ollama',
+        'Install list with every Unsloth GGUF chat model, one section per model',
+        '(O) abliterated variant for every model that has one',
+        'GGUF quant choice (UD-IQ4_XS, UD-Q4_K_M, UD-Q4_K_XL)',
+        'GPU and RAM detection, with size and fit mark (✓ ◐ ✗) per model',
+        'Install warnings for incompatible setups, never blocking',
+        'Install log popup with progress bar and Abort',
+        'Split GGUF models merged and imported into Ollama',
+        'Temperature, top_p and num_ctx sliders',
+        "Model dropdown shows the Install list's names",
+        'Raw models: Modelfile and build script removed',
+        'All Manage AI selections saved on Apply/OK',
+    )),
+    ('1.1.1', (
+        'install.sh now installs the Ollama server (not just its Python '
+        'client), warning only if it fails',
+    )),
+    ('1.1.2', (
+        'Change log tab in Settings, before About',
+        'Status bar log line stays one line (line breaks removed)',
+        "Ollama Model dropdown reads '(no models installed)' when a passed "
+        'test finds no models',
+    )),
+)
+
+
+def _version_key(v):
+    """Sort key for a 'X.Y.Z' version string (numeric, so 1.10 > 1.9)."""
+    return tuple(int(p) if p.isdigit() else 0
+                 for p in str(v).lstrip('vV').split('.'))
+
+
+def changelog_text(entries=CHANGELOG):
+    """The Change log tab's text: one 'vX.Y.Z: <change>' line per feature / fix,
+    ordered by version number (oldest first; a version's lines keep their
+    order)."""
+    lines = []
+    for ver, items in sorted(entries, key=lambda e: _version_key(e[0])):
+        lines.extend('v%s: %s' % (ver, item) for item in items)
+    return '\n'.join(lines)
 
 
 def _about_hat_photo(target_px=28):
@@ -177,13 +226,15 @@ class SettingsDialog(_SettingsPopup):
 
     # ── Tabs ────────────────────────────────
     def _build_body(self, body):
-        """Build the notebook with the Interface, Logs and About tabs."""
+        """Build the notebook with the Global, Interface, Logs, Change log and
+        About tabs."""
         nb = ttk.Notebook(body)
         nb.pack(fill='both', expand=True)
         self._nb = nb
         self._tab_global(nb)
         self._tab_interface(nb)
         self._tab_logs(nb)
+        self._tab_changelog(nb)
         self._tab_about(nb)
 
     def _tab_global(self, nb):
@@ -487,6 +538,20 @@ class SettingsDialog(_SettingsPopup):
             self.clear_log()
         self._log_txt.set_content('')
 
+    def _tab_changelog(self, nb):
+        """Build the Change log tab: a read-only text box (the same widget as the
+        Logs tab's) listing every published change, one 'vX.Y.Z: …' line each,
+        ordered by version number."""
+        page = tk.Frame(nb, bg=C['bg'], padx=10, pady=8)
+        nb.add(page, text='Change log')
+        self._changelog_page = page
+        tk.Label(page, text='Change log:', bg=C['bg'], font=C['font_b'],
+                 anchor='w').pack(fill='x')
+        tw = tk.Frame(page, bg=C['bg'])
+        tw.pack(fill='both', expand=True, pady=(4, 0))
+        self._changelog_txt = dual_scrollbars(Text95(tw, width=40, height=8))
+        self._changelog_txt.set_content(changelog_text())
+
     def _tab_about(self, nb):
         """Build the About tab (name + version, description and the tools it
         uses)."""
@@ -552,6 +617,7 @@ class AISettingsDialog(_SettingsPopup):
     _TITLE = 'Manage AI'
     _SIZE = (655, 320)
     _NO_MODEL = '(run Test first)'   # Ollama placeholder until models load
+    _EMPTY_MODEL = '(no models installed)'  # a passed test, but the server has none
     # Gaps of the Ollama install cluster (right of Provider): before the cluster,
     # after the 'Install:' label, and before the Install-model button. Shared by
     # the build and _wizard_button_slots, which places the memory buttons there
@@ -973,7 +1039,7 @@ class AISettingsDialog(_SettingsPopup):
 
     def _model_shown(self, value):
         """The text the Model dropdown shows for a served model name."""
-        if value in (self._NO_MODEL, self._ERR_MODEL):
+        if value in (self._NO_MODEL, self._EMPTY_MODEL, self._ERR_MODEL):
             return value
         return self._model_names.get(value) or model_display_name(value)
 
@@ -981,7 +1047,8 @@ class AISettingsDialog(_SettingsPopup):
         """Report a test result in the ACTIVE provider's Model dropdown (there is
         no status text in the dialog). The dropdown reads '(run Test first)'
         before a test, 'ERR: not connected' after a failed one, and — for Ollama —
-        the server's models after a passed one."""
+        the server's models after a passed one ('(no models installed)' when the
+        server has none)."""
         failed = rec is not None and not rec.get('ok')
         # No status text in the dialog: the result shows only in the status-bar
         # badges and (on failure) the Model dropdown, below.
@@ -1000,7 +1067,8 @@ class AISettingsDialog(_SettingsPopup):
             fill_dropdown(self._model_btn, [self._ERR_MODEL])
             return
         cur = self._wizard_model_var.get()
-        if cur in (self._NO_MODEL, self._ERR_MODEL):     # fall back to the saved pick
+        if cur in (self._NO_MODEL, self._EMPTY_MODEL,
+                   self._ERR_MODEL):             # fall back to the saved pick
             cur = self._model_label(self.settings.get('wizard_model', ''))
             if cur == 'wizard-ai':
                 cur = ''
@@ -1014,6 +1082,9 @@ class AISettingsDialog(_SettingsPopup):
             self._model_names = model_display_names(models)
         elif cur:
             opts, divs = [cur], set()        # untested: keep the saved pick
+        elif rec and rec.get('ok'):
+            # Tested and connected, but the server lists no model at all.
+            opts, divs = [self._EMPTY_MODEL], set()
         else:
             opts, divs = [self._NO_MODEL], set()
         self._model_btn._dd_dividers = divs
@@ -1274,7 +1345,8 @@ class AISettingsDialog(_SettingsPopup):
         """The AI keys (provider, Ollama model/host/engine/GGUF quant + the model
         picked to install, the sampling sliders, Claude model, Wizard toggle)."""
         model = self._wizard_model_var.get().strip()
-        if model in (self._NO_MODEL, self._ERR_MODEL):   # placeholders, not a pick:
+        if model in (self._NO_MODEL, self._EMPTY_MODEL,
+                     self._ERR_MODEL):          # placeholders, not a pick:
             model = self.settings.get('wizard_model', '')  # keep the saved model
         clabel = self._claude_model_var.get()
         claude_model = (self.settings.get('claude_model', 'default')

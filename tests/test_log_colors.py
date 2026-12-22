@@ -121,6 +121,24 @@ class Views(unittest.TestCase):
             self.assertEqual(str(lbl.cget('fg')), R.C[key], line)
         lbl.destroy()
 
+    def test_status_line_stays_one_line(self):
+        # A multi-line message (e.g. an AI error) is shown on ONE line in the
+        # status bar, so the bar never grows; the full text is untouched.
+        lbl = tk.Label(_root)
+        fake = types.SimpleNamespace(status_lbl=lbl,
+                                     status_var=tk.StringVar(master=_root))
+        full = ('[08:30:57]  ✖ AI: 1 validation error for ChatRequest\nmodel\n'
+                '  String should have at least 1 character\r\n  more')
+        fake._status_full = full
+        R.app._render_status(fake)
+        shown = fake.status_var.get()
+        self.assertNotIn('\n', shown)
+        self.assertNotIn('\r', shown)
+        self.assertTrue(shown.startswith(
+            '[08:30:57] ✖ AI: 1 validation error for ChatRequest model String'))
+        self.assertEqual(fake._status_full, full)
+        lbl.destroy()
+
 
 _SPLASH = textwrap.dedent('''
     import importlib.util, sys, time

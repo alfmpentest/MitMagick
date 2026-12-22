@@ -1939,8 +1939,11 @@ class app:
     def _render_status(self):
         """Set the status bar to _status_full, clipped with a trailing '…' to fit
         the label's current pixel width. Re-runs on the label's <Configure> so a
-        resize re-clips. Falls back to the raw line if anything goes wrong."""
-        line = getattr(self, '_status_full', '')
+        resize re-clips. Falls back to the raw line if anything goes wrong.
+        Line breaks (and runs of whitespace) are collapsed to single spaces first:
+        the status bar is ONE line, and a multi-line message (e.g. an AI error)
+        would otherwise grow it. The session log keeps the message as logged."""
+        line = ' '.join(str(getattr(self, '_status_full', '')).split())
         lbl = getattr(self, 'status_lbl', None)
         if lbl is None:
             self.status_var.set(line)
