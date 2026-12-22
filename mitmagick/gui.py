@@ -21,12 +21,15 @@ def norm_ollama_host(host):
     return (host or '').strip().rstrip('/') or DEFAULT_OLLAMA_HOST
 
 
-def ollama_test_for(host, tested=None):
+def ollama_test_for(host, tested=None, engine=None):
     """The last test result for `host`, or None when it was never tested (or the
-    last test was of another host)."""
+    last test was of another host, or — when `engine` is given — of another
+    engine; a result without an engine is an Ollama one)."""
     tested = AI_TESTED if tested is None else tested
     rec = tested.get('ollama')
-    if isinstance(rec, dict) and rec.get('host') == norm_ollama_host(host):
+    if isinstance(rec, dict) and rec.get('host') == norm_ollama_host(host) \
+            and (engine is None
+                 or rec.get('engine', 'ollama') == (engine or 'ollama')):
         return rec
     return None
 
@@ -50,7 +53,10 @@ def ai_badge_state(name, settings, available, tested=None):
     ('ON', C['ok']) after one that passed (ERR if the backend has since gone
     missing — the ollama library, or the `claude` CLI)."""
     if name == 'Ollama':
-        rec = ollama_test_for(settings.get('ollama_host'), tested)
+        rec = ollama_test_for(settings.get('ollama_host'), tested,
+                              settings.get('ollama_engine') or 'ollama')
+        if rec is not None and rec.get('engine', 'ollama') != 'ollama':
+            available = True   # llama.cpp / Strata don't need the ollama library
     elif name == 'Claude':
         rec = (AI_TESTED if tested is None else tested).get('claude')
         rec = rec if isinstance(rec, dict) else None

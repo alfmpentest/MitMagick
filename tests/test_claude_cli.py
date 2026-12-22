@@ -130,10 +130,12 @@ class TurnPromptTest(unittest.TestCase):
                 {'role': 'user', 'content': 'the new question'}]
         self.assertEqual(c._turn_prompt(msgs), 'the new question')
 
-    def test_system_text_carries_persona_and_head(self):
-        txt = claude_cli()._system_text([{'role': 'system', 'content': 'HEAD'}])
-        self.assertIn('HEAD', txt)
-        self.assertIn('Wizard', txt)      # the bundled Modelfile persona
+    def test_system_text_is_only_the_head(self):
+        # Raw model: no bundled persona, only a system message the caller sent.
+        self.assertEqual(claude_cli()._system_text(
+            [{'role': 'system', 'content': 'HEAD'}]), 'HEAD')
+        self.assertEqual(claude_cli()._system_text(
+            [{'role': 'user', 'content': 'q'}]), '')
 
 
 class ChatStreamTest(unittest.TestCase):

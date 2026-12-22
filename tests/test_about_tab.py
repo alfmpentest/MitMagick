@@ -1,5 +1,5 @@
 """Settings ▸ About shows ONLY: a title row (wizard hat icon + 'MITMAGICK' +
-the version 'v1.0.0' on the same line), the one-line description, 'Tools used:' and the tool bullets (TOOLS) in 2 grid
+the version 'v1.1.0' on the same line), the one-line description, 'Tools used:' and the tool bullets (TOOLS) in 2 grid
 columns (order kept, column-major) — nothing else (no links,
 buttons). A missing hat file falls back to the text-only title.
 SettingsDialog._tab_about only touches the notebook, so it is driven with a
@@ -25,7 +25,7 @@ TOOLS = ['Selenium', 'Requests', 'BeautifulSoup4', 'Cryptography',
          'bcrypt',
          'python-Wappalyzer', 'dnspython', 'python-whois']
 PER_COL = (len(TOOLS) + 1) // 2      # column-major, 2 columns
-VERSION = 'v1.0.0'
+VERSION = 'v1.1.0'
 
 
 D = R            # modules share one namespace (see mitmagick/__init__.py)

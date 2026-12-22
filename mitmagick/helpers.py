@@ -925,18 +925,85 @@ def _pick_sections(items, dividers):
     return rows
 
 
-def _pick_listbox(top, texts, dividers, height, min_width, width_scale=1):
+# Text widths in the menu font. Tk's `font measure` costs ~5 ms a call here
+# (whatever the string), so a long sectioned list — the GGUF catalog's 160+
+# sections — took seconds to open. A Label computes the same width in ~0.01 ms
+# (identical results), so widths come from one hidden, never-mapped Label per
+# font, and each string is measured once (keyed by the font spec, so a
+# style/font change re-measures).
+_MEASURE_LABELS = {}
+_MEASURE_CACHE = {}
+
+
+def _menu_measure(text, font=None):
+    """Pixel width of `text` in `font` (default: the menu font C['font']) —
+    the same value as tkfont.Font(font=font).measure(text), much faster."""
+    font = C['font'] if font is None else font
+    if not text:
+        return 0
+    key = (str(font), text)
+    w = _MEASURE_CACHE.get(key)
+    if w is not None:
+        return w
+    lab = _MEASURE_LABELS.get(str(font))
+    try:
+        if lab is None or not lab.winfo_exists():
+            raise tk.TclError('no measuring label')
+        lab.config(text=text)
+    except tk.TclError:           # first use, or its root was destroyed
+        lab = _MEASURE_LABELS[str(font)] = tk.Label(
+            None, font=font, bd=0, padx=0, pady=0, highlightthickness=0)
+        lab.config(text=text)
+    w = lab.winfo_reqwidth()
+    if len(_MEASURE_CACHE) > 20000:
+        _MEASURE_CACHE.clear()
+    _MEASURE_CACHE[key] = w
+    return w
+
+
+def fit_text(text, chars, font=None):
+    """`text` cut (with a trailing '…') so it is no wider than `chars` '0'
+    digits — Tk's width unit — in `font` (default: the menu font). Measured, so
+    wide letters can't overflow a fixed-width button the way a character count
+    would let them."""
+    text = text or ''
+    limit = chars * max(1, _menu_measure('0', font))
+    if _menu_measure(text, font) <= limit:
+        return text
+    lo, hi = 0, len(text)
+    while lo < hi:                  # the longest prefix that fits with its '…'
+        mid = (lo + hi + 1) // 2
+        if _menu_measure(text[:mid] + '…', font) <= limit:
+            lo = mid
+        else:
+            hi = mid - 1
+    return text[:lo] + '…'
+
+
+class _FastFont:
+    """Drop-in for tkfont.Font(font=…) where only .measure() is needed — backed
+    by _menu_measure (cached, ~500x faster than Tk's font measure here)."""
+    def __init__(self, font):
+        self.font = font
+
+    def measure(self, text):
+        return _menu_measure(text, self.font)
+
+
+def _pick_listbox(top, texts, dividers, height, min_width, width_scale=1,
+                  fixed_width=None):
     """The raised frame + menu-styled Listbox of one popup level. `width_scale`
-    multiplies the measured width (e.g. 2 = twice as wide)."""
+    multiplies the measured width (e.g. 2 = twice as wide); `fixed_width`
+    (digits) sets it outright, whatever the rows."""
     inner = tk.Frame(top, bg=C['btn'], relief='raised', bd=2)
     inner.pack()
     # Width in '0' digits (Tk's unit), from the rows' MEASURED widths: counting
     # characters under-sizes rows of wide glyphs (—, ☑) or a proportional font.
-    from tkinter import font as _tkfont
-    f = _tkfont.Font(font=C['font'])
-    zero = max(1, f.measure('0'))
-    chars = max(-(-f.measure(s) // zero) for s in texts)
+    zero = max(1, _menu_measure('0'))
+    chars = max(-(-_menu_measure(s) // zero) for s in texts)
     width = max(min_width, max(16, min(40, chars + 1))) * max(1, int(width_scale))
+    if fixed_width:
+        width = int(fixed_width)
     lb = tk.Listbox(inner, height=min(height, len(texts)), width=width,
                     bg=C['btn'], fg=C['black'], font=C['font'], activestyle='none',
                     selectbackground=C['sel_bg'], selectforeground=C['sel_fg'],
@@ -980,15 +1047,15 @@ def _pick_fit_rows(top, lb, n, avail_h):
 
 def _pick_section_text(label, width):
     """'Label        ▸' — the arrow pinned to the right of a `width`-digit row."""
-    from tkinter import font as _tkfont
-    f = _tkfont.Font(font=C['font'])
-    sp, zero = max(1, f.measure(' ')), max(1, f.measure('0'))
-    free = width * zero - f.measure(label) - f.measure(_PICK_SUB_ARROW) - sp
+    sp, zero = max(1, _menu_measure(' ')), max(1, _menu_measure('0'))
+    free = (width * zero - _menu_measure(label) - _menu_measure(_PICK_SUB_ARROW)
+            - sp)
     return label + ' ' * max(2, free // sp) + _PICK_SUB_ARROW
 
 
 def scroll_pick(anchor, items, on_pick, height=12, min_width=0, at=None,
-                divider_idxs=(), keep_scroll=False, width_scale=1):
+                divider_idxs=(), keep_scroll=False, width_scale=1, labels=None,
+                fixed_width=None):
     """Pop a scrollable, menu-styled list under `anchor` — the same widget + feel as
     the Wizard popup's dropdowns: a gray `tk.Listbox` with a raised border, menu-like
     hover-highlight that follows the cursor, mouse-wheel scroll, and dismissal on
@@ -998,6 +1065,9 @@ def scroll_pick(anchor, items, on_pick, height=12, min_width=0, at=None,
     `keep_scroll` reopens at the scroll position of the last pick (a multi-select
     that reopens per tick, so the list doesn't jump under the cursor).
     `width_scale` multiplies the list's measured width (2 = twice as wide).
+    `labels` (parallel to `items`) is the text shown for each row — on_pick still
+    gets the item. `fixed_width` (digits) gives every level exactly that width,
+    long rows cut with '…', so long names never widen the list.
 
     SECTIONS: a labelled divider ('—  Crypto  —') and the rows under it collapse
     into one 'Crypto ▸' row; resting on it (or clicking it, → / Return) opens a
@@ -1034,20 +1104,32 @@ def scroll_pick(anchor, items, on_pick, height=12, min_width=0, at=None,
     else:
         rows = groups
 
+    def _shown(i):
+        text = str(labels[i]) if labels is not None and i < len(labels) \
+            else str(items[i])
+        if fixed_width and i not in dividers:
+            text = fit_text(text, int(fixed_width) - 1)
+        return text
+
+    def _sec_label(label):
+        if fixed_width:                  # room left for the ▸
+            return fit_text(label, max(4, int(fixed_width) - 4))
+        return label
+
     def _measure(rs):
         # Section rows are measured with room for their ▸.
-        return [(r[1][0] + '   ' + _PICK_SUB_ARROW) if r[0] == 'section'
-                else items[r[1]] for r in rs]
+        return [(_sec_label(r[1][0]) + '   ' + _PICK_SUB_ARROW)
+                if r[0] == 'section' else _shown(r[1]) for r in rs]
 
     def _label_sections(l_b, rs, width):
         for k, r in enumerate(rs):
             if r[0] == 'section':
                 l_b.delete(k)
-                l_b.insert(k, _pick_section_text(r[1][0], width))
+                l_b.insert(k, _pick_section_text(_sec_label(r[1][0]), width))
 
     seps = {k for k, r in enumerate(rows) if r[0] == 'sep'}
     inner, lb, width = _pick_listbox(top, _measure(rows), seps, height, min_width,
-                                     width_scale)
+                                     width_scale, fixed_width)
     _label_sections(lb, rows, width)
     if keep_scroll:
         lb.yview(getattr(anchor, '_pick_top', 0))
@@ -1175,7 +1257,7 @@ def scroll_pick(anchor, items, on_pick, height=12, min_width=0, at=None,
         st.withdraw()
         st.overrideredirect(True)
         sinner, slb, swidth = _pick_listbox(st, _measure(srows), (), height, 0,
-                                            width_scale)
+                                            width_scale, fixed_width)
         _label_sections(slb, srows, swidth)
         levels.append({'top': st, 'lb': slb, 'rows': srows, 'k': k,
                        'label': label})
@@ -1367,9 +1449,9 @@ def _dd_btn_text(b, label):
         return '%s ▾' % label
     from tkinter import font as _tkfont
     try:
-        f = _tkfont.Font(font=b.cget('font'))     # the font it is drawn in
+        f = _FastFont(b.cget('font'))     # the font it is drawn in
     except Exception:
-        f = _tkfont.Font(font=C['font'])
+        f = _FastFont(C['font'])
     sp = max(1, f.measure(' '))
     zero = max(1, f.measure('0'))                 # Tk's unit for `width`
     lab, tri = f.measure(label), f.measure('▾')
@@ -1425,7 +1507,7 @@ def dd_width_px(label, chars, font):
     `label` in `font` — grown to fit the label, exactly like _dd_btn_text. Lets
     a layout work out a dropdown's width in ANOTHER style's font."""
     from tkinter import font as _tkfont
-    f = _tkfont.Font(font=font)
+    f = _FastFont(font)
     sp, zero = max(1, f.measure(' ')), max(1, f.measure('0'))
     need = -(-(f.measure(label) + f.measure('▾') + 2 * sp) // zero)
     return max(chars, need) * zero
@@ -1444,8 +1526,11 @@ def dd_fill(b):
 
 
 def _dd_settext(b, v):
-    """Set a styled_dropdown button's text — centered value, ▾ at the right border."""
-    b.config(text=_dd_btn_text(b, v))
+    """Set a styled_dropdown button's text — centered value, ▾ at the right border.
+    A button with a `_dd_short` callable shows `_dd_short(v)` instead (e.g. a long
+    name cut to the button's width); the var still holds the full value."""
+    short = getattr(b, '_dd_short', None)
+    b.config(text=_dd_btn_text(b, short(v) if short else v))
 
 
 def fit_dropdown_to_options(b):
@@ -1456,9 +1541,9 @@ def fit_dropdown_to_options(b):
     Returns `b`."""
     from tkinter import font as _tkfont
     try:
-        f = _tkfont.Font(font=b.cget('font'))
+        f = _FastFont(b.cget('font'))
     except Exception:
-        f = _tkfont.Font(font=C['font'])
+        f = _FastFont(C['font'])
     sp, zero, tri = max(1, f.measure(' ')), max(1, f.measure('0')), f.measure('▾')
     need = max((-(-(f.measure(o) + tri + 2 * sp) // zero)
                 for o in getattr(b, '_dd_options', ()) if o not in
@@ -1483,7 +1568,7 @@ def _apply_tri(b):
     if px <= 1:                       # not laid out yet — minimal text, re-pinned later
         b.config(text='%s ▾' % lbl)
         return
-    f = _tkfont.Font(font=b.cget('font'))
+    f = _FastFont(b.cget('font'))
     try:
         padx = int(b.cget('padx'))
     except Exception:
@@ -1566,10 +1651,21 @@ def styled_dropdown(parent, var, options, command=None, width=None, dividers=(),
         _dd_settext(b, v)
         if b._dd_command:
             b._dd_command(v)
-    b.config(command=lambda: scroll_pick(
-        b, b._dd_options, _pick, height=height, min_width=int(b.cget('width') or 0),
-        divider_idxs=[i for i, o in enumerate(b._dd_options)
-                      if o in b._dd_dividers]))
+    # Optional per button: `_dd_label(value)` = the text a row shows (the value
+    # itself is what is picked), `_dd_fixed = True` = the list is exactly as wide
+    # as the button, long rows cut.
+    def _open():
+        label = getattr(b, '_dd_label', None)
+        scroll_pick(
+            b, b._dd_options, _pick, height=height,
+            min_width=int(b.cget('width') or 0),
+            divider_idxs=[i for i, o in enumerate(b._dd_options)
+                          if o in b._dd_dividers],
+            labels=[o if o in b._dd_dividers else label(o)
+                    for o in b._dd_options] if label else None,
+            fixed_width=int(b.cget('width') or 0)
+            if getattr(b, '_dd_fixed', False) else None)
+    b.config(command=_open)
     fill_dropdown(b, options)
     return b
 

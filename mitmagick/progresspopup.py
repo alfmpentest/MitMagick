@@ -46,10 +46,18 @@ class ProgressPopup:
     _BLOCK, _GAP, _MARGIN, _BD = 8, 3, 2, 2
 
     def __init__(self, parent, title='Working…', icon_path=None,
-                 expected_steps=50, auto_close_default=True):
+                 expected_steps=50, auto_close_default=True, banner=True,
+                 close_ms=_CLOSE_DELAY_MS, keep_on_fail=False, on_abort=None):
         """Build the popup over `parent`. `expected_steps` scales the loading bar
         (each log(advance=n) fills n/expected_steps of it); `auto_close_default`
-        is the initial checkbox state."""
+        is the initial checkbox state. `banner=False` leaves out the banner line
+        (the title then shows only in the window's title bar). `close_ms` is how
+        long the finished popup lingers before closing; `keep_on_fail=True`
+        keeps a failed one open (red X, the error in the log) until the user
+        closes it — like the startup popup. `on_abort` adds an Abort button
+        (and makes the window's close button abort too) while the operation
+        runs: it is called once, then the button reads 'Aborting…' until the
+        operation reports its end through finish()."""
         self.parent = parent
         self._title = title or 'Working…'
         self._steps = 0
@@ -59,6 +67,11 @@ class ProgressPopup:
         self.state = 'working'           # 'working' / 'ok' / 'fail'
         self.lines = []                  # every log line (for copy / later reading)
         self._bar_pad = 0
+        self._close_ms = close_ms
+        self._aborting = False
+        self._keep_on_fail = keep_on_fail
+        self._on_abort = on_abort
+        self.abort_btn = None
 
         w = self.win = tk.Toplevel(parent, bg=C['bg'])
         w.title(self._title)
@@ -70,12 +83,16 @@ class ProgressPopup:
         w.protocol('WM_DELETE_WINDOW', self._on_close)
 
         # ── banner: optional icon + the operation title ──
-        self._icon = self._load_icon(icon_path, 32)
-        tk.Label(w, image=self._icon,
-                 text=('  ' + self._title) if self._icon is not None
-                 else self._title,
-                 compound='left', bg=C['bg'], fg=C['black'], font=C['font_b'],
-                 bd=0, highlightthickness=0).pack(padx=16, pady=(12, 6), anchor='w')
+        self._icon = self._load_icon(icon_path, 32) if banner else None
+        if banner:
+            tk.Label(w, image=self._icon,
+                     text=('  ' + self._title) if self._icon is not None
+                     else self._title,
+                     compound='left', bg=C['bg'], fg=C['black'], font=C['font_b'],
+                     bd=0, highlightthickness=0).pack(padx=16, pady=(12, 6),
+                                                      anchor='w')
+        else:
+            tk.Frame(w, bg=C['bg'], height=12).pack()   # top margin only
 
         # ── read-only, per-kind-coloured log box ──
         box = tk.Frame(w, bg=C['bg'])
@@ -101,6 +118,11 @@ class ProgressPopup:
                                 relief='sunken', bd=2, highlightthickness=0)
         self.status.pack(side='left', padx=(8, 0))
         self.bar.bind('<Configure>', lambda _e: self._fit_bar())
+        if on_abort is not None:
+            brow = tk.Frame(w, bg=C['bg'])
+            brow.pack(fill='x', padx=12, pady=(2, 0))
+            self.abort_btn = Btn(brow, text='Abort', width=8, command=self.abort)
+            self.abort_btn.pack(side='right')
         # A little breathing room at the bottom (no buttons — the popup closes
         # itself when the operation finishes). `auto_close_default` is accepted for
         # API compatibility but no longer has any effect (there is no checkbox).
@@ -125,6 +147,29 @@ class ProgressPopup:
         self._steps += advance
         self._draw_bar()
 
+    def abort(self):
+        """The Abort button (or the close button while running): ask the
+        operation to stop, once. The popup stays until finish() reports it."""
+        if self._done or self._on_abort is None or self._aborting:
+            if self._done:
+                self.close()
+            return
+        self._aborting = True
+        self.log('Aborting…', advance=0, tag='warn')
+        try:
+            self.abort_btn.config(text='Aborting…', state='disabled')
+        except (tk.TclError, AttributeError):
+            pass
+        self._on_abort()
+
+    def set_progress(self, frac):
+        """Set the bar to `frac` (0..1) of the way — for byte-based progress,
+        instead of counting log steps. Never shows a full bar before finish()."""
+        if self._closed or frac is None:
+            return
+        self._steps = max(0.0, min(1.0, float(frac))) * self._expected
+        self._draw_bar()
+
     def set_status(self, text):
         """Set the short one-line status under the log (blank to clear)."""
         if self._closed:
@@ -143,14 +188,21 @@ class ProgressPopup:
             return
         self._done = True
         self.state = 'ok' if ok else 'fail'
+        if self.abort_btn is not None:       # nothing left to abort: it closes
+            try:
+                self.abort_btn.config(text='Close', state='normal')
+            except tk.TclError:
+                pass
         if msg is not None:
             self.log(msg, advance=0, tag=('ok' if ok else 'err'))
         self._draw_bar(1.0)
         self._draw_indicator(ok)
+        if not ok and self._keep_on_fail:
+            return                       # stays open: the user reads the error
         # Briefly leave the full bar + indicator on screen, then close. A short
         # after() delay (not a blocking wait); if it can't be scheduled, close now.
         try:
-            self.win.after(_CLOSE_DELAY_MS, self.close)
+            self.win.after(self._close_ms, self.close)
         except tk.TclError:
             self.close()
 
@@ -201,8 +253,12 @@ class ProgressPopup:
             pass
 
     def _on_close(self):
-        """Window-manager close: just dismiss the popup (the worker keeps running;
-        its later marshalled calls become no-ops once closed)."""
+        """Window-manager close: with an Abort option and the operation still
+        running, abort it; otherwise just dismiss the popup (the worker keeps
+        running; its later marshalled calls become no-ops once closed)."""
+        if self._on_abort is not None and not self._done:
+            self.abort()
+            return
         self.close()
 
     def _center(self):

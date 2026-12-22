@@ -18,6 +18,16 @@ DEFAULT_SETTINGS = {
     # for the host it tested; see ai_badge_state / ollama_test_for.
     'ollama_test':      None,
     'wizard_model':     '',               # the Ollama model (a standard model; picked in Manage AI after Test Connection)
+    # The local engine behind the Ollama provider (Manage AI ▸ Engine):
+    # 'ollama', 'llamacpp' (llama.cpp's llama-server) or 'strata'. The last two
+    # speak the OpenAI-style API at ollama_host.
+    'ollama_engine':    'ollama',
+    # The GGUF quantization appended when installing a Hugging Face GGUF model
+    # (Manage AI ▸ Quant): one of aiclient.GGUF_QUANTS.
+    'gguf_quant':       'UD-Q4_K_M',
+    # The model last picked in Manage AI ▸ Install (a catalog name, e.g.
+    # Qwen3.5-9B); '' = the default (Qwen4-35B-A3B).
+    'gguf_install':     '',
     # Which AI backend the Wizard chats through: 'ollama' (a local server) or
     # 'claude' (the Claude Code CLI, driven as a persistent headless session —
     # no API key, it uses the CLI's own login). Set in Manage AI.
@@ -30,7 +40,12 @@ DEFAULT_SETTINGS = {
     # character and a plain text box for the speech balloon; the chat, Analyze and
     # Test Scheduler keep working on the AI backend.
     'wizard_enabled':   True,
+    # Manage AI ▸ Sampling sliders, sent with every chat (over the Wizard
+    # instruction file's values). num_ctx = the context window in tokens (Ollama
+    # only: llama.cpp / Strata set it when the server starts).
     'temperature':      0.7,
+    'top_p':            0.95,
+    'num_ctx':          8192,
     'font_size':        8,
     # The app's look (Settings ▸ Interface ▸ Style): a key of STYLES in style.py.
     'ui_style':         DEFAULT_STYLE,

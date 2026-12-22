@@ -56,8 +56,22 @@ def _sandbox_user_data(ns, base):
     ns.PROXY_CA_DIR = ca
     ns.PROXY_CA_CERT = ca / 'mitmagick-ca.crt'
     ns.PROXY_CA_KEY = ca / 'mitmagick-ca.key'
+    # Manage AI's GGUF install catalog: cached under the sandbox, and never
+    # fetched from Hugging Face (every opened Manage AI would hit the network
+    # and write ~/.mitmagick/gguf_catalog.json). Tests needing the real fetch
+    # take it from REAL_FETCH_GGUF_CATALOG.
+    ns.GGUF_CATALOG_FILE = base / 'gguf_catalog.json'
+    ns.GGUF_MODELS_DIR = base / 'models'
+    ns.fetch_gguf_catalog = lambda *a, **k: []
+    # …and the hardware is a fixed, known machine (no nvidia-smi / lspci runs).
+    ns.detect_hardware = lambda: dict(TEST_HARDWARE)
 
 
+REAL_FETCH_GGUF_CATALOG = mitmagick.fetch_gguf_catalog
+REAL_DETECT_HARDWARE = mitmagick.detect_hardware
+TEST_HARDWARE = {'gpu': 'NVIDIA GeForce RTX 4090', 'vendor': 'nvidia',
+                 'vram_gb': 24.0, 'ram_gb': 64.0,
+                 'gpus': ['NVIDIA GeForce RTX 4090']}
 _sandbox_user_data(mitmagick, TEST_DATA_DIR)
 
 # Tripwire: a test run must never create the real data dir (see above). Shout

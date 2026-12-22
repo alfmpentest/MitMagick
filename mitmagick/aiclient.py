@@ -219,83 +219,21 @@ class KnowledgeBase:
         return '\n\n'.join(parts)[:budget + 200]
 
 
-WIZARD_MODELFILE = 'Modelfile.wizard-ai'
-# Modelfile PARAMETERs that are numbers, by type; `stop` collects a list.
-_MF_INT = {'top_k', 'num_ctx', 'num_predict', 'num_thread', 'num_gpu',
-           'repeat_last_n', 'seed', 'mirostat'}
-_mf_cache = {}
-
-
-def parse_wizard_modelfile(text):
-    """(system_prompt, options) from an Ollama Modelfile: the SYSTEM instruction
-    (triple-quoted, quoted or rest-of-line) and every PARAMETER as an Ollama
-    `options` entry (numbers typed, repeated `stop` lines collected into a
-    list). FROM / TEMPLATE / comments are ignored."""
-    system = ''
-    m = re.search(r'(?m)^SYSTEM[ \t]+', text or '')
-    if m:
-        rest = text[m.end():]
-        if rest.startswith('"""'):
-            end = rest.find('"""', 3)
-            system = rest[3:end] if end != -1 else rest[3:]
-        elif rest[:1] == '"':
-            end = rest.find('"', 1)
-            system = rest[1:end] if end != -1 else rest[1:]
-        else:
-            system = rest.split('\n', 1)[0]
-    options = {}
-    for pm in re.finditer(r'(?m)^PARAMETER[ \t]+(\w+)[ \t]+(.+?)[ \t]*$',
-                          text or ''):
-        name, val = pm.group(1), pm.group(2).strip()
-        if name == 'stop':
-            options.setdefault('stop', []).append(val.strip('"'))
-            continue
-        try:
-            options[name] = int(val) if name in _MF_INT else float(val)
-        except ValueError:
-            options[name] = val.strip('"')
-    return system.strip(), options
-
-
-def load_wizard_modelfile(path=None):
-    """The Wizard's instruction file (Modelfile.wizard-ai) parsed into
-    (system_prompt, options), re-read only when the file changes. ('', {}) when
-    it is missing — the model then runs on its own defaults."""
-    path = path or resource_path(WIZARD_MODELFILE)
-    try:
-        mtime = os.path.getmtime(path)
-    except OSError:
-        dbg('wizard modelfile not found', cat='ai', path=path)
-        return '', {}
-    hit = _mf_cache.get(path)
-    if hit and hit[0] == mtime:
-        return hit[1]
-    try:
-        with open(path, encoding='utf-8') as f:
-            parsed = parse_wizard_modelfile(f.read())
-    except OSError:
-        dbg_warn('wizard modelfile unreadable', cat='ai', path=path)
-        return '', {}
-    _mf_cache[path] = (mtime, parsed)
-    return parsed
-
-
 class ollama:
     """Ollama client: holds the model/host/temperature config and makes the
     chat requests, returning the model's text output. (Named per the project's
     class scheme; the underlying ollama library is imported as `ollama_lib`.)"""
     def __init__(self, model='', host='', temperature=0.7,
-                 modelfile=None):
-        """Store the model name, Ollama host (empty = library default), and
-        sampling temperature. `modelfile` (default: the bundled
-        Modelfile.wizard-ai) is the Wizard's instruction file: its SYSTEM prompt
-        and PARAMETERs are sent with EVERY request, so any standard model picked
-        in Manage AI (e.g. qwen3:4b, llama3.1:8b) gets the same persona and
-        settings — there is no custom 'wizard-ai' model to build."""
+                 top_p=None, num_ctx=None):
+        """Store the model name, Ollama host (empty = library default), and the
+        Manage AI sampling settings (temperature, top_p, num_ctx — None = the
+        model's own default). The model runs raw: no persona or instruction
+        file, only those settings."""
         self.model = model
         self.host = host
         self.temperature = temperature
-        self.modelfile = modelfile
+        self.top_p = top_p
+        self.num_ctx = num_ctx
         # Shared PortSwigger knowledge base — its compact topic index grounds the Wizard
         # (chat + the Analyze actions). Parsed lazily on first use (large file).
         self.kb = KnowledgeBase()
@@ -308,23 +246,19 @@ class ollama:
         return ollama_lib
 
     def request(self, messages, model=None):
-        """(model, messages, options) for one chat: the Wizard instruction file's
-        SYSTEM prompt prepended as a system message (so whichever standard model
-        is picked gets the Wizard persona), and its PARAMETERs as options, with
-        the Manage AI temperature on top."""
-        system, opts = load_wizard_modelfile(self.modelfile)
-        options = dict(opts)
-        options['temperature'] = self.temperature
-        msgs = list(messages)
-        if system and not (msgs and msgs[0].get('role') == 'system'):
-            msgs.insert(0, {'role': 'system', 'content': system})
-        return model or self.model, msgs, options
+        """(model, messages, options) for one chat: the messages as given (the
+        raw model, no added persona) and the Manage AI sampling settings."""
+        options = {'temperature': self.temperature}
+        if self.top_p is not None:
+            options['top_p'] = self.top_p
+        if self.num_ctx:
+            options['num_ctx'] = int(self.num_ctx)
+        return model or self.model, list(messages), options
 
     def chat_stream(self, messages, model=None, on_token=None,
                     is_cancelled=None):
         """Stream a multi-turn chat completion (used by the Wizard assistant).
-        `messages` is the conversation so far (the Wizard instruction file's
-        SYSTEM prompt is added by request()). `on_token(chunk)` is called per streamed chunk on
+        `messages` is the conversation so far. `on_token(chunk)` is called per streamed chunk on
         the CALLING thread; `is_cancelled()` (optional) lets the caller stop the
         stream early. Returns the full text, or a bracketed error string (also
         delivered through on_token) on failure / unavailability."""
@@ -361,6 +295,87 @@ class ollama:
                     ms=int((time.monotonic() - _t0) * 1000))
             err = f'[AI error: {e}]'
             log_event('✖ AI: %s' % e)
+            if on_token:
+                on_token(err)
+            return ''.join(parts) + err
+
+
+class openai_local(ollama):
+    """llama.cpp (llama-server) or Strata: a local engine speaking the
+    OpenAI-style /v1/chat/completions API. Same config and chat_stream contract
+    as `ollama`; only the wire format differs."""
+    def __init__(self, model='', host='', temperature=0.7,
+                 engine='llamacpp', top_p=None, num_ctx=None):
+        super().__init__(model=model, host=host, temperature=temperature,
+                         top_p=top_p, num_ctx=num_ctx)
+        self.engine = engine
+
+    def payload(self, messages, model=None):
+        """The JSON body of one streamed chat request."""
+        mdl, msgs, options = self.request(messages, model)
+        body = {'messages': msgs, 'stream': True}
+        body.update(openai_options(options))
+        if mdl:                 # llama-server serves one model; the name is optional
+            body['model'] = mdl
+        return body
+
+    @staticmethod
+    def delta(line):
+        """The text of one server-sent-events line ('' for none), or None at
+        the end of the stream ('data: [DONE]')."""
+        if isinstance(line, bytes):
+            line = line.decode('utf-8', 'replace')
+        line = (line or '').strip()
+        if not line.startswith('data:'):
+            return ''
+        data = line[5:].strip()
+        if data == '[DONE]':
+            return None
+        try:
+            ev = json.loads(data)
+        except ValueError:
+            return ''
+        choice = (ev.get('choices') or [{}])[0] or {}
+        return (choice.get('delta') or {}).get('content') or ''
+
+    def chat_stream(self, messages, model=None, on_token=None,
+                    is_cancelled=None):
+        """Same contract as ollama.chat_stream, over /v1/chat/completions."""
+        name = engine_label(self.engine)
+        if not REQUESTS_AVAILABLE:
+            msg = '[%s needs the requests library: pip install requests]' % name
+            if on_token:
+                on_token(msg)
+            return msg
+        body = self.payload(messages, model)
+        url = openai_base(self.host) + '/v1/chat/completions'
+        parts = []
+        dbg_info('%s chat' % self.engine, cat='ai', model=body.get('model', ''),
+                 host=url, msgs=len(body['messages']))
+        _t0 = time.monotonic()
+        try:
+            with requests.post(url, json=body, stream=True,
+                               timeout=(6, 600)) as r:
+                r.raise_for_status()
+                for line in r.iter_lines():
+                    if is_cancelled and is_cancelled():
+                        break
+                    chunk = self.delta(line)
+                    if chunk is None:
+                        break
+                    if chunk:
+                        parts.append(chunk)
+                        if on_token:
+                            on_token(chunk)
+            dbg_ok('%s chat done' % self.engine, cat='ai',
+                   resp_len=len(''.join(parts)),
+                   ms=int((time.monotonic() - _t0) * 1000))
+            return ''.join(parts)
+        except Exception as e:
+            dbg_exc('%s chat failed' % self.engine, cat='ai',
+                    ms=int((time.monotonic() - _t0) * 1000))
+            err = f'[AI error ({name}): {e}]'
+            log_event('✖ AI (%s): %s' % (name, e))
             if on_token:
                 on_token(err)
             return ''.join(parts) + err
@@ -428,23 +443,131 @@ def claude_model_sections():
     return opts, divs
 
 
+_QUANT_SUFFIX = re.compile(
+    r'(?i)[-._](UD-)?(I?Q\d[\w]*|F16|BF16|F32|MXFP4\w*)$')
+_SPLIT_SUFFIX = re.compile(r'(?i)-\d{5}-of-\d{5}$')
+_NAME_INDEX = [None, None]       # (catalog file mtime, {key: install name})
+
+
+def _install_name_index():
+    """{lower-case model key: name as the Install list shows it} for every
+    catalog model and its (O) variant — keyed by the repo name without -GGUF
+    (so 'hf.co/<org>/<Repo>-GGUF', a GGUF file stem and the tag an Ollama split
+    import creates all find it). Cached until the catalog file changes."""
+    try:
+        mtime = GGUF_CATALOG_FILE.stat().st_mtime
+    except OSError:
+        mtime = None
+    if _NAME_INDEX[1] is not None and _NAME_INDEX[0] == mtime:
+        return _NAME_INDEX[1]
+    idx = {}
+    for repo, _p in load_gguf_catalog():
+        name = gguf_display(repo)
+        idx.setdefault(name.lower(), name)
+        idx.setdefault((name + '-abliterated').lower(), name + ABLITERATED_TAG)
+    for name, repos in load_gguf_abliterated().items():
+        for r in repos:
+            idx.setdefault(gguf_display(r).lower(), name + ABLITERATED_TAG)
+    _NAME_INDEX[:] = [mtime, idx]
+    return idx
+
+
+def model_display_name(name):
+    """A served model's name as the Install list shows it:
+    'hf.co/unsloth/Qwen3.5-9B-GGUF:UD-Q4_K_M' → 'Qwen3.5-9B',
+    'hf.co/mradermacher/Huihui-Qwen3.5-9B-abliterated-GGUF:Q4_K_M' and
+    'qwen3.5-9b-abliterated:q4_k_m' → 'Qwen3.5-9B (O)', a llama.cpp
+    'Qwen3.5-9B-UD-Q4_K_M.gguf' → 'Qwen3.5-9B'. A model not in the catalog keeps
+    its own name (Hugging Face prefix and -GGUF dropped; ':latest' dropped)."""
+    name = (name or '').strip()
+    if name.endswith(':latest'):
+        name = name[:-len(':latest')]
+    base, _sep, _tag = name.partition(':')
+    if name.startswith('hf.co/') or '/' not in base:
+        stem = base.rsplit('/', 1)[-1]
+    else:                                # a file path served by llama.cpp
+        stem = name.rsplit('/', 1)[-1]
+    file_like = stem.lower().endswith('.gguf')
+    if file_like:
+        stem = _SPLIT_SUFFIX.sub('', stem[:-5])
+        stem = _QUANT_SUFFIX.sub('', stem)
+    key = gguf_display(stem).lower()
+    idx = _install_name_index()
+    if key in idx:
+        return idx[key]
+    if name.startswith('hf.co/') or file_like:
+        return gguf_display(stem)
+    return name
+
+
+def model_quant(name):
+    """The quant a served model name carries ('UD-Q4_K_M'), '' if none."""
+    name = (name or '').strip()
+    _b, sep, tag = name.partition(':')
+    if sep and tag != 'latest':
+        return tag
+    stem = name.rsplit('/', 1)[-1]
+    if stem.lower().endswith('.gguf'):
+        m = _QUANT_SUFFIX.search(_SPLIT_SUFFIX.sub('', stem[:-5]))
+        if m:
+            return m.group(0)[1:]
+    return ''
+
+
+def model_display_names(models):
+    """{served name: its display name} for a server's model list, unique: when
+    two map to the same name (two quants of one model) each gets its quant
+    added ('Qwen3.5-9B UD-Q4_K_M')."""
+    shown = {m: model_display_name(m) for m in models}
+    count = {}
+    for v in shown.values():
+        count[v] = count.get(v, 0) + 1
+    for m, v in list(shown.items()):
+        if count[v] > 1:
+            q = model_quant(m)
+            shown[m] = ('%s %s' % (v, q)) if q else m
+    return shown
+
+
 def ollama_model_sections(models):
-    """(options, dividers) grouping Ollama model names by family — the leading
-    letters of the name before its ':tag' — e.g. 'Qwen' ▸ 'qwen3:4b'. The entries
-    keep the exact model name the server uses. `models` is the server's list."""
-    fams = {}
+    """(options, dividers) grouping Ollama model names one section per MODEL —
+    the same sections as the GGUF install catalog (gguf_section of the name
+    before its ':tag'): 'qwen3' ▸ 'qwen3:4b', 'Qwen4' ▸
+    'hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M', 'qwen4' ▸
+    'qwen4-35b-a3b:ud-q4_k_m'. The entries keep the exact model name the server
+    uses. `models` is the server's list."""
+    groups, labels = {}, {}
     for m in models:
-        base = (m or '').split(':', 1)[0]
-        mt = re.match(r'[A-Za-z]+', base)
-        fam = mt.group(0).capitalize() if mt else (base or 'Models')
-        fams.setdefault(fam, []).append(m)
+        # grouped by the name the Install list uses ((O) next to its model)
+        base = model_display_name(m).split(':', 1)[0]
+        if base.endswith(ABLITERATED_TAG):
+            base = base[:-len(ABLITERATED_TAG)]
+        # An Ollama name without a size ('qwen2.5-coder:7b') IS the model; one
+        # with a size ('qwen4-35b-a3b:…', a Hugging Face repo) groups like the
+        # catalog. Sections match case-insensitively (Qwen4 / qwen4).
+        sized = any(_GGUF_SIZE_TOK.match(t) for t in base.split('-')[1:])
+        sec = (gguf_section(base) if sized else base) or 'Models'
+        labels.setdefault(sec.lower(), sec)
+        groups.setdefault(sec.lower(), []).append(m)
     opts, divs = [], set()
-    for fam in sorted(fams):
-        d = divider(fam)
+    for key in sorted(groups, key=_natural_key):
+        d = divider(labels[key])
         opts.append(d)
         divs.add(d)
-        opts.extend(sorted(fams[fam]))
+        opts.extend(sorted(groups[key], key=_natural_key))
     return opts, divs
+
+
+def short_model_name(name):
+    """A server model name without its Hugging Face prefix/suffix, for a narrow
+    button: 'hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M' → 'Qwen4-35B-A3B:UD-Q4_K_M'."""
+    base, sep, tag = (name or '').partition(':')
+    return gguf_display(base) + sep + tag
+
+
+def cut_text(text, n):
+    """`text` cut to `n` characters with a trailing '…' (unchanged if it fits)."""
+    return text if len(text) <= n else text[:max(1, n - 1)] + '…'
 
 # The Wizard is a PURE-CHAT assistant: it reasons and advises, it never acts. So
 # the headless session is denied every tool that could read, run or change
@@ -492,36 +615,920 @@ def launch_claude_login():
         return False, str(e)
 
 
-# Popular Ollama models the Manage AI dialog offers to install (pull) onto the
-# server, grouped into families by ollama_model_sections. The Wizard works with
-# any model; these are sensible coder/general picks (Qwen3-Coder first, the
-# build-mitmagick-ai.sh default). Any other model can still be pulled from a
+# The install list of Manage AI is the Hugging Face GGUF catalog (see
+# fetch_gguf_catalog) for ALL three engines; these repos stand in until it has
+# been fetched once. Unsloth's Qwen4-35B-A3B is a 35B Mixture-of-Experts with ~3B
+# active parameters per token. Any other model can still be pulled from a
 # terminal with `ollama pull <name>`.
-OLLAMA_INSTALLABLE = (
-    'qwen3-coder:30b', 'qwen2.5-coder:7b', 'qwen2.5:14b', 'qwen2.5:7b',
-    'qwen3:8b', 'qwen3:4b',
-    'llama3.1:8b', 'llama3.2:3b',
-    'mistral:7b', 'gemma3:4b', 'gemma3:12b',
-    'deepseek-r1:8b', 'phi4',
+GGUF_BUILTIN = ('unsloth/Qwen4-35B-A3B-GGUF',)
+DEFAULT_INSTALL = 'Qwen4-35B-A3B'
+# GGUF quantizations offered for those models: 4-bit or higher only, since 3-bit
+# and lower lose too much quality. UD-IQ4_XS is the smallest (it fits a 24 GB
+# GPU), UD-Q4_K_M is the standard 4-bit, and UD-Q4_K_XL needs about 32 GB.
+GGUF_QUANTS = ('UD-IQ4_XS', 'UD-Q4_K_M', 'UD-Q4_K_XL')
+DEFAULT_GGUF_QUANT = 'UD-Q4_K_M'
+
+
+def ollama_install_name(name, quant=None):
+    """The name to `ollama pull` for an install entry: a Hugging Face GGUF entry
+    becomes hf.co/<org>/<repo>:<quant> (an unknown quant → the default, never a
+    3-bit one); any other name is returned as is."""
+    repo = gguf_repo(name)
+    if not repo:
+        return (name or '').strip()
+    if quant not in GGUF_QUANTS and quant not in [q[3:] for q in GGUF_QUANTS]:
+        quant = DEFAULT_GGUF_QUANT
+    return 'hf.co/%s:%s' % (repo, quant)
+
+
+# The local inference engines behind the Ollama provider, as (display label,
+# stored key). Ollama speaks its own API; llama.cpp's llama-server and Strata
+# (Niko Veit's engine, which splits large MoE models across GPU, RAM and SSD)
+# both serve the OpenAI-style /v1/chat/completions, which they share one client
+# for. Switching engines never touches Host: the user sets the port the server
+# listens on (llama-server's own default, 8080, is MitMagick's proxy port, so
+# start it on another one, e.g. --port 8081).
+OLLAMA_ENGINES = (
+    ('Ollama', 'ollama'),
+    ('llama.cpp', 'llamacpp'),
+    ('Strata', 'strata'),
 )
 
 
-def ollama_pull(host, model):
+def engine_label(key):
+    """The display label for a stored engine key (→ 'Ollama')."""
+    for label, k in OLLAMA_ENGINES:
+        if k == key:
+            return label
+    return 'Ollama'
+
+
+def engine_key(label):
+    """The stored engine key for a display label (→ 'ollama')."""
+    for lbl, k in OLLAMA_ENGINES:
+        if lbl == label:
+            return k
+    return 'ollama'
+
+
+def openai_base(host):
+    """The server root of an OpenAI-compatible engine: no trailing slash and no
+    trailing /v1 (the client adds /v1/...), localhost:11434 when empty."""
+    base = (host or '').strip().rstrip('/') or 'http://localhost:11434'
+    return base[:-3] if base.endswith('/v1') else base
+
+
+# Where Install puts GGUF files for llama.cpp / Strata (they load a model file
+# at launch instead of pulling through an API): one folder per Hugging Face repo.
+GGUF_MODELS_DIR = Path.home() / '.mitmagick' / 'models'
+HF_BASE = 'https://huggingface.co'
+
+
+def hf_gguf_files(repo, quant, timeout=20):
+    """[(path, size)] of `repo`'s (org/name) GGUF files for `quant` — a split
+    model gives several parts; the vision projector (mmproj) is left out.
+    Raises on a connection or HTTP error."""
+    r = requests.get('%s/api/models/%s/tree/main' % (HF_BASE, repo),
+                     params={'recursive': 'true'}, timeout=timeout)
+    r.raise_for_status()
+    q = (quant or '').lower()
+    return sorted((f.get('path', ''), int(f.get('size') or 0))
+                  for f in r.json()
+                  if f.get('type') == 'file'
+                  and f.get('path', '').lower().endswith('.gguf')
+                  and 'mmproj' not in f.get('path', '').lower()
+                  and q in f.get('path', '').lower())
+
+
+# The Hugging Face GGUF catalog Install offers for llama.cpp / Strata: every
+# chat model Unsloth publishes as GGUF, fetched live (and cached on disk for
+# offline use), one dropdown section per model with each of its versions in it.
+# Image / video / speech / embedding repos are left out by their pipeline tag.
+HF_GGUF_AUTHOR = 'unsloth'
+GGUF_CHAT_PIPELINES = {None, '', 'text-generation', 'image-text-to-text',
+                       'any-to-any'}
+GGUF_CATALOG_FILE = Path.home() / '.mitmagick' / 'gguf_catalog.json'
+# A size token in a model name: 8B, 0.6B, 350M, 1T, E4B (case-insensitive).
+_GGUF_SIZE_TOK = re.compile(r'^(\d+(\.\d+)?[bmt]|e\d+b)$', re.I)
+# Image models published without a pipeline tag (e.g. flux-3-image-klein).
+_GGUF_NOT_CHAT = re.compile(r'(?i)/(flux|[^/]*-image)')
+# Display name → Hugging Face repo / parameter count, filled by
+# gguf_catalog_sections.
+_GGUF_NAMES = {}
+_GGUF_PARAMS = {}
+# Install-row name → every candidate repo, best first ((O) rows have several).
+_GGUF_ALTS = {}
+
+
+def gguf_display(repo):
+    """A catalog repo's display name: 'unsloth/Qwen4-35B-A3B-GGUF' → 'Qwen4-35B-A3B'."""
+    name = (repo or '').rsplit('/', 1)[-1]
+    return name[:-5] if name.lower().endswith('-gguf') else name
+
+
+def gguf_section(name):
+    """The model a GGUF display name belongs to — its section in the dropdown —
+    the words before the size: 'Qwen3-Coder-30B-A3B-Instruct' → 'Qwen3-Coder',
+    'gemma-4-E4B-it' → 'gemma-4'. A name without a size goes under its leading
+    words up to the first versioned one: 'DeepSeek-V3.1-Terminus' → 'DeepSeek-V3.1'."""
+    toks = (name or '').split('-')
+    for i, t in enumerate(toks):
+        if i and _GGUF_SIZE_TOK.match(t):
+            return '-'.join(toks[:i])
+    for i, t in enumerate(toks):
+        if any(ch.isdigit() for ch in t):
+            return '-'.join(toks[:i + 1])
+    return name
+
+
+def _natural_key(s):
+    return [int(p) if p.isdigit() else p.lower()
+            for p in re.split(r'(\d+)', s or '')]
+
+
+def fetch_gguf_catalog(timeout=30):
+    """Every chat-model GGUF repo HF_GGUF_AUTHOR publishes, with its parameter
+    count (for size estimates): sorted [(repo id, params or None)], from the
+    Hugging Face API; also cached in GGUF_CATALOG_FILE. Raises on a network or
+    HTTP error."""
+    r = requests.get(HF_BASE + '/api/models', timeout=timeout,
+                     params={'author': HF_GGUF_AUTHOR, 'search': 'GGUF',
+                             'limit': 1000,
+                             'expand[]': ['gguf', 'pipeline_tag']})
+    r.raise_for_status()
+    repos = sorted((m['id'], (m.get('gguf') or {}).get('total') or None)
+                   for m in r.json()
+                   if m.get('id', '').endswith('-GGUF')
+                   and m.get('pipeline_tag') in GGUF_CHAT_PIPELINES
+                   and not _GGUF_NOT_CHAT.search(m['id']))
+    try:
+        abliterated = fetch_gguf_abliterated(
+            [gguf_display(r) for r, _p in repos], timeout)
+    except Exception as e:                # the base catalog still counts
+        dbg_warn('abliterated GGUF list not fetched', cat='ai', err=e)
+        abliterated = load_gguf_abliterated()
+    try:
+        GGUF_CATALOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        GGUF_CATALOG_FILE.write_text(json.dumps(
+            {'repos': repos, 'abliterated': abliterated}), encoding='utf-8')
+    except OSError:
+        dbg_warn('gguf catalog cache not written', cat='ai')
+    dbg_ok('gguf catalog fetched', cat='ai', repos=len(repos))
+    return repos
+
+
+# Abliterated ("(O)") variants: community GGUFs of a catalog model with its
+# refusal direction removed (abliteration), e.g.
+# mradermacher/Huihui-Qwen3.5-9B-abliterated-GGUF. A repo counts for a model only
+# when its name has the model's exact name directly followed by -abliterated
+# (so Qwen3-8B never picks up a Qwen3-8B-128K one). Up to GGUF_ABL_KEEP repos are
+# kept per model, most downloaded first: Install tries them in order until one
+# has the chosen quant.
+GGUF_ABL_PAGES = 5               # x 1000 repos, most downloaded first
+GGUF_ABL_KEEP = 3
+# Repos in formats llama.cpp / Ollama don't load as plain GGUF.
+_GGUF_ABL_SKIP = re.compile(r'(?i)GSQ|-Strata\b|-MLX|-AWQ|-GPTQ|-EXL')
+
+
+def match_abliterated(names, repos):
+    """{model name: [repo ids, best first]} — `repos` [(id, downloads)] matched
+    onto catalog model `names` (see above)."""
+    pats = [(n, re.compile(r'(?i)(^|[-_/])' + re.escape(n) + r'[-_]abliterated'))
+            for n in sorted(set(names), key=len, reverse=True)]
+    found = {}
+    for rid, dl in sorted(repos, key=lambda r: -(r[1] or 0)):
+        if not rid.lower().endswith('-gguf') or _GGUF_ABL_SKIP.search(rid):
+            continue
+        for n, pat in pats:              # the longest name that matches wins
+            if pat.search(rid):
+                lst = found.setdefault(n, [])
+                if len(lst) < GGUF_ABL_KEEP:
+                    lst.append(rid)
+                break
+    return found
+
+
+def fetch_gguf_abliterated(names, timeout=30):
+    """The abliterated GGUF repos on Hugging Face matched onto `names`
+    (match_abliterated). Raises on a network or HTTP error."""
+    url = HF_BASE + '/api/models'
+    params = {'search': 'abliterated', 'filter': 'gguf', 'limit': 1000,
+              'sort': 'downloads', 'expand[]': ['downloads', 'pipeline_tag']}
+    repos = []
+    for _page in range(GGUF_ABL_PAGES):
+        r = requests.get(url, params=params, timeout=timeout)
+        r.raise_for_status()
+        repos += [(m['id'], m.get('downloads') or 0) for m in r.json()
+                  if m.get('id') and m.get('pipeline_tag') in GGUF_CHAT_PIPELINES]
+        nxt = r.links.get('next') if isinstance(getattr(r, 'links', None),
+                                                dict) else None
+        if not nxt or not nxt.get('url'):
+            break
+        url, params = nxt['url'], None   # the cursor URL carries the query
+    found = match_abliterated(names, repos)
+    dbg_ok('abliterated GGUFs matched', cat='ai', models=len(found))
+    return found
+
+
+def _read_catalog_file():
+    try:
+        return json.loads(GGUF_CATALOG_FILE.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+
+
+def load_gguf_abliterated():
+    """The cached {model name: [abliterated repo ids]} ({} when none)."""
+    data = _read_catalog_file()
+    abl = data.get('abliterated') if isinstance(data, dict) else None
+    return {k: [r for r in v if isinstance(r, str)]
+            for k, v in (abl or {}).items() if isinstance(v, list)}
+
+
+def _catalog_entry(e):
+    """(repo, params or None) from a catalog entry: a [repo, params] pair or a
+    bare repo id (the older cache format)."""
+    if isinstance(e, str):
+        return e, None
+    if isinstance(e, (list, tuple)) and e and isinstance(e[0], str):
+        p = e[1] if len(e) > 1 else None
+        return e[0], (p if isinstance(p, (int, float)) and p > 0 else None)
+    return None, None
+
+
+def load_gguf_catalog():
+    """The cached catalog [(repo, params or None)], or the built-in GGUF
+    entries when there is no cache yet."""
+    data = _read_catalog_file()
+    if isinstance(data, dict):           # {'repos': [...], 'abliterated': {...}}
+        data = data.get('repos')
+    if isinstance(data, list):           # (older caches: a bare list)
+        repos = [_catalog_entry(e) for e in data]
+        repos = [e for e in repos if e[0]]
+        if repos:
+            return repos
+    return [(r, None) for r in GGUF_BUILTIN]
+
+
+# ── Hardware fit ──
+# Whether a GGUF runs is about MEMORY, not speed: the file has to fit in VRAM
+# (fast, all on the GPU) or VRAM + RAM (llama.cpp / Ollama offload the rest of
+# the layers to the CPU: slower, but it runs; MoE models like *-A3B stay usable).
+# Bits per weight of each quant, measured on Unsloth's files (file size over the
+# repo's parameter count): the estimate is params x bpw / 8.
+GGUF_QUANT_BPW = {'IQ4_XS': 4.55, 'Q4_K_M': 4.95, 'Q4_K_XL': 5.15}
+# Kept free on top of the weights: the context (KV cache), the runtime, and —
+# out of RAM — the OS and MitMagick itself.
+GGUF_HEADROOM_GB = 1.5
+
+
+def gguf_size_gb(params, quant):
+    """Estimated GGUF file size in GB of a model with `params` parameters at
+    `quant` (None when the parameter count is unknown)."""
+    if not params:
+        return None
+    q = quant[3:] if (quant or '').startswith('UD-') else (quant or '')
+    return params * GGUF_QUANT_BPW.get(q, GGUF_QUANT_BPW['Q4_K_M']) / 8 / 1e9
+
+
+def gguf_fit(size_gb, hw):
+    """'gpu' (fits in VRAM), 'offload' (fits in VRAM + RAM, part on the CPU),
+    'no' (too big), or None (size or hardware unknown)."""
+    if size_gb is None or not hw:
+        return None
+    vram, ram = hw.get('vram_gb') or 0, hw.get('ram_gb') or 0
+    if vram and size_gb + GGUF_HEADROOM_GB <= vram:
+        return 'gpu'
+    if size_gb + 2 * GGUF_HEADROOM_GB <= vram + ram:
+        return 'offload'
+    return 'no'
+
+
+# Row marks in the install list: fits the GPU / needs CPU offload / too big.
+GGUF_FIT_MARK = {'gpu': '✓', 'offload': '◐', 'no': '✗'}
+
+
+def gguf_label(name, params=None, quant=None, hw=None):
+    """An install-list row: '✓ 5.1 GB · Qwen3-8B' (mark + estimated size at
+    `quant`, then the model), or the bare name when its size is unknown."""
+    size = gguf_size_gb(params, quant)
+    if size is None:
+        return name
+    mark = GGUF_FIT_MARK.get(gguf_fit(size, hw), '')
+    return '%s%s GB · %s' % (mark + ' ' if mark else '',
+                             ('%.1f' % size) if size < 10 else '%.0f' % size,
+                             name)
+
+
+def gguf_label_name(label):
+    """The model name of an install-list row (its mark and size dropped)."""
+    return (label or '').rsplit(' · ', 1)[-1]
+
+
+ABLITERATED_TAG = ' (O)'
+# Manage AI ▸ num_ctx slider stops (tokens).
+NUM_CTX_STEPS = (2048, 4096, 8192, 16384, 32768, 65536, 131072)
+
+
+def gguf_catalog_sections(repos, quant=None, hw=None, abliterated=None):
+    """(options, dividers) for the install dropdown (every engine): one
+    divider per model (gguf_section) with every version of it under it, both in
+    natural order; each row carries its estimated size at `quant` and whether
+    it fits `hw` (gguf_label). A version with an abliterated GGUF
+    (`abliterated`, {name: [repos]}) gets a second row right after it, named
+    '<name> (O)'. Remembers each row's repo(s) for the install."""
+    groups = {}
+    abliterated = abliterated or {}
+    for e in repos:
+        repo, params = _catalog_entry(e)
+        if not repo:
+            continue
+        name = gguf_display(repo)
+        rows = [(name, repo)]
+        if abliterated.get(name):
+            rows.append((name + ABLITERATED_TAG, abliterated[name]))
+        for n, src in rows:
+            label = gguf_label(n, params, quant, hw)
+            cands = src if isinstance(src, list) else [src]
+            _GGUF_NAMES[n] = _GGUF_NAMES[label] = cands[0]
+            _GGUF_ALTS[n] = cands
+            _GGUF_PARAMS[n] = params     # abliteration keeps the size
+            groups.setdefault(gguf_section(name), []).append((n, label))
+    opts, divs = [], set()
+    for sec in sorted(groups, key=_natural_key):
+        d = divider(sec)
+        opts.append(d)
+        divs.add(d)
+        opts.extend(lab for _n, lab in
+                    sorted(groups[sec], key=lambda nl: _natural_key(nl[0])))
+    return opts, divs
+
+
+# This session's detect_hardware() result (None until detected; Manage AI
+# detects it once, in the background).
+HW_INFO = [None]
+
+
+def detect_hardware():
+    """{'gpu': name or '', 'vendor', 'vram_gb', 'ram_gb', 'gpus': [names]} —
+    the discrete GPU with the most memory (NVIDIA via nvidia-smi, AMD via the
+    amdgpu sysfs counter) and the system RAM. Integrated GPUs share system RAM,
+    so they add no VRAM. Never raises; unknown values are 0 / ''."""
+    gpus = []                       # (vram_gb, name, vendor)
+    if shutil.which('nvidia-smi'):
+        try:
+            r = subprocess.run(
+                ['nvidia-smi', '--query-gpu=name,memory.total',
+                 '--format=csv,noheader,nounits'],
+                capture_output=True, text=True, timeout=10)
+            for line in (r.stdout or '').splitlines():
+                name, _sep, mib = line.rpartition(',')
+                if name.strip() and mib.strip().isdigit():
+                    gpus.append((int(mib) / 1024, name.strip(), 'nvidia'))
+        except (OSError, subprocess.SubprocessError):
+            dbg_warn('nvidia-smi failed', cat='ai')
+    for dev in sorted(Path('/sys/class/drm').glob('card[0-9]*/device')):
+        try:
+            vram = int((dev / 'mem_info_vram_total').read_text()) / 2 ** 30
+        except (OSError, ValueError):
+            continue                # not an amdgpu card
+        if vram >= 1:               # an APU reports a small carve-out: skip it
+            gpus.append((vram, _pci_gpu_name(dev) or 'AMD GPU', 'amd'))
+    names = [n for _v, n, _vd in gpus] or _lspci_gpus()
+    ram = 0.0
+    try:
+        for line in Path('/proc/meminfo').read_text().splitlines():
+            if line.startswith('MemTotal:'):
+                ram = int(line.split()[1]) / 2 ** 20
+                break
+    except (OSError, ValueError, IndexError):
+        try:
+            ram = os.sysconf('SC_PAGE_SIZE') * os.sysconf('SC_PHYS_PAGES') / 2 ** 30
+        except (ValueError, OSError, AttributeError):
+            pass
+    best = max(gpus, default=(0, '', ''))
+    hw = {'gpu': best[1], 'vendor': best[2], 'vram_gb': round(best[0], 1),
+          'ram_gb': round(ram, 1), 'gpus': names}
+    dbg_info('hardware', cat='ai', **{k: v for k, v in hw.items() if k != 'gpus'})
+    return hw
+
+
+def _pci_gpu_name(dev):
+    """The marketing name of a PCI GPU from lspci (by its sysfs slot), or ''."""
+    try:
+        slot = os.path.basename(os.path.realpath(str(dev)))
+        r = subprocess.run(['lspci', '-s', slot], capture_output=True,
+                           text=True, timeout=5)
+        line = (r.stdout or '').strip()
+        return line.split(': ', 1)[1] if ': ' in line else ''
+    except (OSError, subprocess.SubprocessError):
+        return ''
+
+
+def _lspci_gpus():
+    """Every display controller lspci lists (names), [] when it can't run."""
+    try:
+        r = subprocess.run(['lspci'], capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [l.split(': ', 1)[1] for l in (r.stdout or '').splitlines()
+            if re.search(r'VGA|3D|Display', l) and ': ' in l]
+
+
+# GPUs Strata supports (its README): NVIDIA RTX 20-50 and GTX 10 / P40 / V100,
+# AMD RDNA 2-4 (RX 6700+, 7600+, 9060+, AI PRO R9700, Strix Halo), Intel Arc B.
+_STRATA_GPU = re.compile(
+    r'(?i)RTX\s*(20|30|40|50)\d\d|GTX\s*10\d0|Tesla\s*(P40|V100)|'
+    r'RX\s*(67|68|69|76|77|78|79|90)\d\d|R9700|Strix Halo|Ryzen AI Max|'
+    r'Arc.*\bB\d|GB10|DGX Spark')
+
+
+def strata_supports(hw):
+    """True / False whether Strata lists the detected GPU, None if no GPU."""
+    gpu = (hw or {}).get('gpu') or ''
+    return bool(_STRATA_GPU.search(gpu)) if gpu else None
+
+
+def free_disk_gb(path):
+    """Free space in GB on the disk holding `path` (or its nearest existing
+    parent); None when it cannot be read."""
+    p = Path(path).expanduser()
+    while not p.exists() and p != p.parent:
+        p = p.parent
+    try:
+        return shutil.disk_usage(str(p)).free / 1e9
+    except OSError:
+        return None
+
+
+def ollama_models_dir():
+    """Where a LOCAL Ollama server keeps its models ($OLLAMA_MODELS, else the
+    service's /usr/share/ollama/.ollama/models when present, else ~/.ollama)."""
+    env = os.environ.get('OLLAMA_MODELS')
+    if env:
+        return Path(env)
+    svc = Path('/usr/share/ollama/.ollama/models')
+    return svc if svc.exists() else Path.home() / '.ollama' / 'models'
+
+
+def install_warnings(name, quant, engine, hw=None, host='', test=None):
+    """Every reason the install of catalog row `name` at `quant` on `engine`
+    may not work on this machine, as sentences (empty = nothing to warn).
+    Install never blocks on them: Manage AI shows them and lets the user go on.
+      - too big for VRAM + RAM (it would not load);
+      - Strata does not list the detected GPU;
+      - not enough free disk for the download (and, for a split GGUF on
+        Ollama, the merge);
+      - Ollama: the server's last Test Connection failed, or (for a split
+        GGUF) llama-gguf-split is missing.
+    `test` is the last Test Connection record of `host` (None = untested)."""
+    warns = []
+    model = gguf_label_name(name)
+    params = _GGUF_PARAMS.get(model)
+    size = gguf_size_gb(params, quant)
+    fit = gguf_fit(size, hw)
+    if fit == 'no':
+        warns.append('%s at %s is about %.0f GB, more than this machine has '
+                     '(%s): it will not load.'
+                     % (model, quant, size, hardware_summary(hw)))
+    if engine == 'strata' and strata_supports(hw) is False:
+        warns.append('Strata does not list your GPU (%s) as supported: its '
+                     'engine may not start.' % (hw.get('gpu') or '?'))
+    if size:
+        if engine == 'ollama':
+            local = re.match(r'(?i)^(https?://)?(localhost|127\.|\[?::1)',
+                             host or 'localhost')
+            where = ollama_models_dir() if local else None
+            # a split GGUF is first downloaded + merged here (about 2x its size)
+            need, where2 = size, GGUF_MODELS_DIR
+        else:
+            where, need, where2 = GGUF_MODELS_DIR, size, None
+        for d, n in ((where, need), (where2, 2 * size)):
+            if d is None:
+                continue
+            free = free_disk_gb(d)
+            if free is not None and free < n:
+                warns.append('Not enough free disk in %s: about %.0f GB needed, '
+                             '%.0f GB free.' % (d, n, free))
+                break
+    if engine == 'ollama':
+        if test is not None and not test.get('ok'):
+            warns.append('The last Test Connection to the Ollama server (%s) '
+                         'failed: the install will fail unless it is running.'
+                         % (host or 'default'))
+        if size and size > 20 and not shutil.which('llama-gguf-split'):
+            warns.append('Models this big usually come split in parts, which '
+                         'Ollama cannot pull: merging them needs llama-gguf-split '
+                         '(sudo apt install llama.cpp-tools-extra).')
+    return warns
+
+
+def hardware_summary(hw):
+    """'GeForce GTX 1650 · 4 GB VRAM · 16 GB RAM' (or 'no dedicated GPU')."""
+    if not hw:
+        return 'detecting…'
+    gpu = (hw.get('gpu') or '').replace('NVIDIA ', '')
+    parts = ['%s · %g GB VRAM' % (gpu, round(hw.get('vram_gb') or 0))
+             if gpu else 'no dedicated GPU']
+    if hw.get('ram_gb'):
+        parts.append('%g GB RAM' % round(hw['ram_gb']))
+    return ' · '.join(parts)
+
+
+def gguf_repo(name):
+    """The Hugging Face repo (org/name) of an install entry: a catalog display
+    name (cached or built in) or a repo id itself; '' if none."""
+    name = (name or '').strip()
+    if name in _GGUF_NAMES:
+        return _GGUF_NAMES[name]
+    name = gguf_label_name(name)
+    if name in _GGUF_NAMES:
+        return _GGUF_NAMES[name]
+    for repo in GGUF_BUILTIN:
+        if gguf_display(repo) == name:
+            return repo
+    return name if name.count('/') == 1 else ''
+
+
+def gguf_quant_fallbacks(quant):
+    """`quant`, then the nearest quants a repo without it may have: the plain
+    one for an Unsloth UD- quant (UD-Q4_K_M → Q4_K_M; Q4_K_XL → Q4_K_M, which
+    other publishers use). Never a 3-bit one."""
+    out = [quant]
+    plain = quant[3:] if (quant or '').startswith('UD-') else quant
+    for q in (plain, 'Q4_K_M' if plain == 'Q4_K_XL' else None):
+        if q and q not in out:
+            out.append(q)
+    return out
+
+
+def gguf_pick_quant(repo, quant):
+    """(quant, files) — the first of gguf_quant_fallbacks(quant) `repo` has, and
+    its GGUF files ((quant, []) if none). Raises on a network error."""
+    for q in gguf_quant_fallbacks(quant):
+        files = hf_gguf_files(repo, q)
+        if files:
+            return q, files
+    return quant, []
+
+
+def gguf_resolve(name, quant):
+    """(repo, quant, files) for an install row: its first candidate repo that has
+    the quant (or a fallback) — an (O) row may need its second or third repo.
+    (repo, quant, []) when none has it. Raises on a network error."""
+    cands = _GGUF_ALTS.get(gguf_label_name(name)) or [gguf_repo(name)]
+    first = None
+    for repo in cands:
+        if not repo:
+            continue
+        q, files = gguf_pick_quant(repo, quant)
+        if files:
+            return repo, q, files
+        first = first or (repo, quant, [])
+    return first or ('', quant, [])
+
+
+def gguf_download(name, quant, dest=None, fetched=None, progress=None,
+                  cancel=None):
+    """Download a GGUF install entry (a catalog name such as Qwen4-35B-A3B) at
+    `quant` — or its plain quant (Q4_K_M) when the repo has no UD- one — from
+    Hugging Face into GGUF_MODELS_DIR/<repo>/, blocking until done; a file
+    already there at full size is kept. Returns (ok, message) — on success the
+    message is the path of the (first) .gguf, for llama-server -m / Strata.
+    `fetched` (a list), when given, collects the files this call downloaded.
+    `progress` gets a line per step/file and the byte fraction. Setting
+    `cancel` (a threading.Event) stops it; the partial file is deleted (whole
+    files already downloaded are kept, so a retry resumes after them)."""
+    repo = gguf_repo(name)
+    if not repo:
+        return False, '%s is not a Hugging Face GGUF model' % name
+    if not REQUESTS_AVAILABLE:
+        return False, 'requests library not installed'
+    dest_root = Path(dest or GGUF_MODELS_DIR)
+    dbg_info('gguf download', cat='ai', repo=repo, quant=quant,
+             dest=str(dest_root))
+    try:
+        _report(progress, 'Looking up %s %s on Hugging Face…'
+                % (gguf_label_name(name), quant))
+        asked = quant
+        repo, quant, files = gguf_resolve(name, quant)
+        if not files:
+            return False, 'no %s GGUF file in %s' % (quant, repo)
+        dest = Path(dest_root) / repo.rsplit('/', 1)[-1]
+        _report(progress, 'Repo: %s' % repo)
+        if quant != asked:
+            _report(progress, 'No %s in this repo — using %s.' % (asked, quant))
+        total = sum(sz for _p, sz in files) or 1
+        _report(progress, '%d file(s), %s → %s' % (len(files), _gb(total), dest))
+        done, first = 0, None
+        last = (-1.0, 0.0)
+        for i, (path, size) in enumerate(files, 1):
+            out = dest / path
+            first = first or out
+            if out.exists() and (not size or out.stat().st_size == size):
+                done += size
+                _report(progress, '[%d/%d] %s already downloaded'
+                        % (i, len(files), out.name), done / total)
+                continue
+            _report(progress, '[%d/%d] Downloading %s (%s)…'
+                    % (i, len(files), out.name, _gb(size)))
+            out.parent.mkdir(parents=True, exist_ok=True)
+            part = out.with_name(out.name + '.part')
+            with requests.get('%s/%s/resolve/main/%s' % (HF_BASE, repo, path),
+                              stream=True, timeout=(15, 120)) as r:
+                r.raise_for_status()
+                with open(part, 'wb') as f:
+                    for chunk in r.iter_content(1 << 20):
+                        if _aborted(cancel):
+                            break
+                        f.write(chunk)
+                        done += len(chunk)
+                        frac, now = done / total, time.monotonic()
+                        if frac - last[0] >= 0.01 or now - last[1] >= 0.5:
+                            last = (frac, now)
+                            _report(progress, None, min(frac, 0.99))
+            if _aborted(cancel):
+                try:
+                    part.unlink()
+                except OSError:
+                    pass
+                return False, ABORTED
+            part.replace(out)
+            if fetched is not None:
+                fetched.append(out)
+        _report(progress, 'Saved: %s' % first, 1.0)
+        dbg_ok('gguf download done', cat='ai', path=str(first))
+        return True, str(first)
+    except Exception as e:
+        dbg_exc('gguf download failed', cat='ai', repo=repo, quant=quant)
+        return False, str(e)
+
+
+def ollama_install_gguf(host, name, quant, dest=None, progress=None,
+                        cancel=None):
+    """Install a catalog GGUF onto the Ollama server at `host`, blocking until
+    done. Returns (ok, message). A single-file GGUF is pulled straight from
+    Hugging Face (`ollama pull hf.co/<repo>:<quant>`). A split one (big models,
+    e.g. Qwen4-35B-A3B, come in parts) is tried the same way first; Ollama has
+    not loaded split GGUFs, so if that fails the parts are downloaded, merged
+    with llama.cpp's llama-gguf-split and imported with `ollama create`
+    (tagged e.g. qwen4-35b-a3b:ud-q4_k_m); the downloaded and merged files are
+    deleted afterwards (Ollama keeps its own copy). `progress` gets every step;
+    setting `cancel` (a threading.Event) aborts at the next check."""
+    repo = gguf_repo(name)
+    if not repo:
+        return ollama_pull(host, name, progress, cancel)
+    try:
+        _report(progress, 'Looking up %s %s on Hugging Face…'
+                % (gguf_label_name(name), quant))
+        asked = quant
+        repo, quant, files = gguf_resolve(name, quant)
+    except Exception as e:
+        return False, 'Hugging Face: %s' % e
+    if not files:
+        return False, 'no %s GGUF file in %s' % (quant, repo)
+    _report(progress, 'Repo: %s' % repo)
+    if quant != asked:
+        _report(progress, 'No %s in this repo — using %s.' % (asked, quant))
+    _report(progress, '%d file(s), %s' % (
+        len(files), _gb(sum(sz for _p, sz in files))))
+    if _aborted(cancel):
+        return False, ABORTED
+    ok, msg = ollama_pull(host, 'hf.co/%s:%s' % (repo, quant), progress, cancel)
+    if ok or len(files) == 1 or _aborted(cancel):
+        return ok, msg
+    dbg_warn('split GGUF not pulled by Ollama; importing it', cat='ai',
+             repo=repo, quant=quant, err=msg)
+    _report(progress, 'Ollama could not pull the split GGUF (%s) — downloading, '
+            'merging and importing it instead.' % msg, 0.0)
+    return ollama_import_split(host, name, quant, dest, progress, cancel)
+
+
+def ollama_import_split(host, name, quant, dest=None, progress=None,
+                        cancel=None):
+    """Download a split GGUF, merge it into one file and `ollama create` it on
+    the server at `host`. Returns (ok, message). `progress`: download 0-80%,
+    merge 80-90%, import 90-100%."""
+    merger, cli = shutil.which('llama-gguf-split'), shutil.which('ollama')
+    if not merger:
+        return False, ('%s %s is split in parts, which Ollama cannot pull: merging '
+                       'needs llama-gguf-split (sudo apt install '
+                       'llama.cpp-tools-extra)' % (name, quant))
+    if not cli:
+        return False, 'importing a split GGUF needs the ollama command on PATH'
+    fetched = []
+    ok, first = gguf_download(name, quant, dest, fetched=fetched,
+                              progress=_sub_progress(progress, 0.0, 0.8),
+                              cancel=cancel)
+    if not ok:
+        return ok, first
+    first = Path(first)
+    # the model's name; an (O) row → '<name>-abliterated'
+    display = gguf_label_name(name).replace(ABLITERATED_TAG, '-abliterated')
+    merged = first.parent / ('%s-%s.gguf' % (display, quant))
+    modelfile = merged.with_suffix('.Modelfile')
+    tag = ('%s:%s' % (display, quant)).lower()
+    done = False
+    env = dict(os.environ)
+    if host:
+        env['OLLAMA_HOST'] = host
+    try:
+        _report(progress, 'Merging the parts into %s…' % merged.name, 0.8)
+        code, out = _run_abortable([merger, '--merge', str(first), str(merged)],
+                                   cancel)
+        if code is None:
+            return False, ABORTED
+        if code:
+            return False, 'merge failed: %s' % out.strip()[-300:]
+        modelfile.write_text('FROM %s\n' % merged, encoding='utf-8')
+        _report(progress, 'Importing into Ollama as %s (ollama create)…' % tag, 0.9)
+        code, out = _run_abortable([cli, 'create', tag, '-f', str(modelfile)],
+                                   cancel, env=env)
+        if code is None:
+            return False, ABORTED
+        if code:
+            return False, 'ollama create failed: %s' % out.strip()[-300:]
+        dbg_ok('split gguf imported', cat='ai', tag=tag)
+        _report(progress, 'Removing the downloaded files (Ollama keeps its copy).')
+        done = True
+        return True, 'installed ' + tag
+    except OSError as e:
+        return False, str(e)
+    finally:
+        # The merged copy always goes; the downloaded parts only once Ollama has
+        # the model (a failed import keeps them, so a retry needn't re-download).
+        for p in [merged, modelfile] + (fetched if done else []):
+            try:
+                Path(p).unlink()
+            except OSError:
+                pass
+
+
+def openai_options(options):
+    """Ollama-style chat options mapped onto standard OpenAI chat fields
+    (temperature, top_p, max_tokens, stop, seed). Server-side settings
+    (num_ctx, num_thread) and Ollama-only samplers are dropped: llama.cpp and
+    Strata take those as launch flags."""
+    out = {}
+    for k in ('temperature', 'top_p', 'seed', 'stop'):
+        if k in options:
+            out[k] = options[k]
+    n = options.get('num_predict')
+    if isinstance(n, int) and n > 0:
+        out['max_tokens'] = n
+    return out
+
+
+def openai_list_models(host, timeout=6):
+    """The model ids an OpenAI-compatible engine serves (GET /v1/models).
+    Raises on a connection or HTTP error."""
+    r = requests.get(openai_base(host) + '/v1/models', timeout=timeout)
+    r.raise_for_status()
+    return sorted(m.get('id', '') for m in (r.json().get('data') or [])
+                  if m.get('id'))
+
+
+# ── Install progress ──
+# The install functions take an optional `progress(msg=None, frac=None)`
+# callback (called on THEIR thread): `msg` is a log line, `frac` the overall
+# 0..1 completion. Manage AI shows them in the Install popup.
+def _report(progress, msg=None, frac=None):
+    if progress is not None:
+        try:
+            progress(msg, frac)
+        except Exception:
+            dbg_exc('install progress callback failed', cat='ai')
+
+
+def _sub_progress(progress, lo, hi):
+    """A progress callback mapping its 0..1 onto [lo, hi] of `progress`."""
+    if progress is None:
+        return None
+    return lambda msg=None, frac=None: progress(
+        msg, None if frac is None else lo + (hi - lo) * frac)
+
+
+def _gb(n):
+    return '%.1f GB' % (n / 1e9) if n >= 1e8 else '%.0f MB' % (n / 1e6)
+
+
+ABORTED = 'aborted by user'
+
+
+def _aborted(cancel):
+    """True once the user aborted (`cancel` is a threading.Event or None)."""
+    return cancel is not None and cancel.is_set()
+
+
+def _run_abortable(cmd, cancel, **kw):
+    """subprocess.run() that the user can abort: the command is terminated
+    (then killed) when `cancel` is set. Returns (returncode, output); returncode
+    None = aborted."""
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True, **kw)
+    while True:
+        try:
+            out, _err = proc.communicate(timeout=0.5)
+            return proc.returncode, out or ''
+        except subprocess.TimeoutExpired:
+            if _aborted(cancel):
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                return None, ''
+
+
+class _PullTracker:
+    """Turns Ollama pull events ({status, digest, total, completed}) into
+    progress: a log line per new status, the bar from the summed layer bytes
+    (throttled to one update per 1% or 0.5 s)."""
+    def __init__(self, progress):
+        self.progress, self.layers, self.status = progress, {}, None
+        self._last = (-1.0, 0.0)
+
+    def event(self, ev):
+        get = ev.get if isinstance(ev, dict) else (
+            lambda k, d=None: getattr(ev, k, d))
+        status = get('status') or ''
+        if status and status != self.status and not (
+                status.startswith('pulling ') and get('total')
+                and status[8:] in self.layers):
+            self.status = status
+            total = get('total')
+            _report(self.progress, status + (' (%s)' % _gb(total) if total else ''))
+        digest, total = get('digest'), get('total')
+        if digest and total:
+            self.layers[digest] = (get('completed') or 0, total)
+            done = sum(c for c, _t in self.layers.values())
+            whole = sum(t for _c, t in self.layers.values())
+            frac = done / whole if whole else None
+            now = time.monotonic()
+            if frac is not None and (frac - self._last[0] >= 0.01
+                                     or now - self._last[1] >= 0.5):
+                self._last = (frac, now)
+                _report(self.progress, None, frac * 0.98)
+        return status
+
+
+def ollama_pull(host, model, progress=None, cancel=None):
     """Pull (install) a model onto the Ollama server at `host`, blocking until the
-    download finishes. Returns (ok, message)."""
-    if not OLLAMA_AVAILABLE:
-        return False, 'ollama library not installed'
+    download finishes. Returns (ok, message). Uses the ollama library, or —
+    when it is not installed — the server's own HTTP API (POST /api/pull).
+    `progress` gets each new status and the download fraction; setting
+    `cancel` (a threading.Event) stops it: the stream is closed, which makes
+    the server drop the pull."""
     model = (model or '').strip()
     if not model:
         return False, 'no model selected'
     dbg_info('ollama pull', cat='ai', model=model, host=host or 'default')
+    _report(progress, 'ollama pull %s (server %s)' % (model, host or 'default'))
     try:
-        ollama_lib.Client(host=host).pull(model)
+        if not OLLAMA_AVAILABLE:
+            return _ollama_pull_http(host, model, progress, cancel)
+        tracker = _PullTracker(progress)
+        stream = ollama_lib.Client(host=host).pull(model, stream=True)
+        try:
+            for ev in stream:
+                if _aborted(cancel):
+                    return False, ABORTED
+                tracker.event(ev)
+        finally:
+            close = getattr(stream, 'close', None)
+            if close:
+                close()
         dbg_ok('ollama pull done', cat='ai', model=model)
         return True, 'installed ' + model
     except Exception as e:
         dbg_exc('ollama pull failed', cat='ai', model=model)
         return False, str(e)
+
+
+def _ollama_pull_http(host, model, progress=None, cancel=None):
+    """ollama_pull without the ollama library: POST /api/pull, reading the
+    streamed status lines until 'success' or an error."""
+    if not REQUESTS_AVAILABLE:
+        return False, 'neither the ollama nor the requests library is installed'
+    url = (host or 'http://localhost:11434').rstrip('/') + '/api/pull'
+    tracker = _PullTracker(progress)
+    with requests.post(url, json={'model': model, 'stream': True},
+                       stream=True, timeout=(10, 3600)) as r:
+        r.raise_for_status()
+        last = ''
+        for line in r.iter_lines():
+            if _aborted(cancel):
+                return False, ABORTED
+            if not line:
+                continue
+            ev = json.loads(line)
+            if ev.get('error'):
+                return False, ev['error']
+            last = tracker.event(ev) or last
+    if last != 'success':
+        return False, 'pull ended with status: %s' % (last or 'unknown')
+    dbg_ok('ollama pull done (http)', cat='ai', model=model)
+    return True, 'installed ' + model
 
 
 def _claude_neutral_dir():
@@ -555,7 +1562,7 @@ class claude_cli:
 
     EXE = 'claude'
 
-    def __init__(self, model='default', temperature=0.7, modelfile=None,
+    def __init__(self, model='default', temperature=0.7,
                  session_id=None, cwd=None):
         """`model` is a CLAUDE_MODELS entry. `temperature` is accepted for
         parity with `ollama` but the CLI has no such flag, so it is ignored.
@@ -563,7 +1570,6 @@ class claude_cli:
         rebuilding the client (a Manage AI change) starts a new session."""
         self.model = model or 'default'
         self.temperature = temperature      # unused by the CLI; kept for parity
-        self.modelfile = modelfile
         # Same PortSwigger grounding object the Ollama backend exposes, so
         # the Wizard's chat and Analyze actions are grounded identically.
         self.kb = KnowledgeBase()
@@ -572,14 +1578,12 @@ class claude_cli:
         self._started = False
 
     def _system_text(self, messages):
-        """The system prompt appended to every turn: the Wizard instruction file's
-        SYSTEM persona (Modelfile.wizard-ai — the SAME text Ollama gets as a system
-        message), plus any system message already heading `messages`."""
-        system, _opts = load_wizard_modelfile(self.modelfile)
+        """The system prompt appended to every turn: the system message heading
+        `messages`, if any ('' otherwise — the model runs raw, no persona)."""
         msgs = messages or []
         head = (msgs[0].get('content') or '') if (
             msgs and msgs[0].get('role') == 'system') else ''
-        return '\n\n'.join(t for t in (system, head) if t).strip()
+        return head.strip()
 
     def _turn_prompt(self, messages):
         """The text to send THIS turn. The current question is the last `user`
@@ -606,7 +1610,7 @@ class claude_cli:
 
     def _args(self, system, model):
         """The `claude` argv for one turn: --session-id first, --resume after;
-        the model (unless 'default'); the persona as --append-system-prompt; the
+        the model (unless 'default'); any system message as --append-system-prompt; the
         pure-chat sandbox; and stream-json output so tokens arrive live."""
         mdl = model or self.model or 'default'
         args = ['-p']
