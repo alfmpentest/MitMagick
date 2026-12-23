@@ -293,8 +293,11 @@ class ollama:
         except Exception as e:
             dbg_exc('ollama chat failed', cat='ai', model=mdl,
                     ms=int((time.monotonic() - _t0) * 1000))
-            err = f'[AI error: {e}]'
-            log_event('✖ AI: %s' % e)
+            # a load failure leads with what to do about it
+            hint = ollama_load_hint(e, self.host)
+            msg = '%s (%s)' % (hint, e) if hint else str(e)
+            err = f'[AI error: {msg}]'
+            log_event('✖ AI: %s' % msg)
             if on_token:
                 on_token(err)
             return ''.join(parts) + err
@@ -627,6 +630,8 @@ DEFAULT_INSTALL = 'Qwen4-35B-A3B'
 # GPU), UD-Q4_K_M is the standard 4-bit, and UD-Q4_K_XL needs about 32 GB.
 GGUF_QUANTS = ('UD-IQ4_XS', 'UD-Q4_K_M', 'UD-Q4_K_XL')
 DEFAULT_GGUF_QUANT = 'UD-Q4_K_M'
+# Shown as the Quant when no repo of the picked model has any of them.
+NO_GGUF_QUANT = 'None available'
 
 
 def ollama_install_name(name, quant=None):
@@ -756,8 +761,11 @@ def fetch_gguf_catalog(timeout=30):
                              'limit': 1000,
                              'expand[]': ['gguf', 'pipeline_tag']})
     r.raise_for_status()
+    listed = r.json()
+    archs = {gguf_display(m['id']): m['gguf']['architecture'] for m in listed
+             if m.get('id') and (m.get('gguf') or {}).get('architecture')}
     repos = sorted((m['id'], (m.get('gguf') or {}).get('total') or None)
-                   for m in r.json()
+                   for m in listed
                    if m.get('id', '').endswith('-GGUF')
                    and m.get('pipeline_tag') in GGUF_CHAT_PIPELINES
                    and not _GGUF_NOT_CHAT.search(m['id']))
@@ -770,7 +778,8 @@ def fetch_gguf_catalog(timeout=30):
     try:
         GGUF_CATALOG_FILE.parent.mkdir(parents=True, exist_ok=True)
         GGUF_CATALOG_FILE.write_text(json.dumps(
-            {'repos': repos, 'abliterated': abliterated}), encoding='utf-8')
+            {'repos': repos, 'abliterated': abliterated, 'archs': archs}),
+            encoding='utf-8')
     except OSError:
         dbg_warn('gguf catalog cache not written', cat='ai')
     dbg_ok('gguf catalog fetched', cat='ai', repos=len(repos))
@@ -785,7 +794,7 @@ def fetch_gguf_catalog(timeout=30):
 # kept per model, most downloaded first: Install tries them in order until one
 # has the chosen quant.
 GGUF_ABL_PAGES = 5               # x 1000 repos, most downloaded first
-GGUF_ABL_KEEP = 3
+GGUF_ABL_KEEP = 5
 # Repos in formats llama.cpp / Ollama don't load as plain GGUF.
 _GGUF_ABL_SKIP = re.compile(r'(?i)GSQ|-Strata\b|-MLX|-AWQ|-GPTQ|-EXL')
 
@@ -843,6 +852,14 @@ def load_gguf_abliterated():
     abl = data.get('abliterated') if isinstance(data, dict) else None
     return {k: [r for r in v if isinstance(r, str)]
             for k, v in (abl or {}).items() if isinstance(v, list)}
+
+
+def load_gguf_archs():
+    """The cached {model name: GGUF architecture} ({} when none). An (O) variant
+    has its model's."""
+    data = _read_catalog_file()
+    archs = data.get('archs') if isinstance(data, dict) else None
+    return archs if isinstance(archs, dict) else {}
 
 
 def _catalog_entry(e):
@@ -1071,6 +1088,60 @@ def ollama_models_dir():
     return svc if svc.exists() else Path.home() / '.ollama' / 'models'
 
 
+# Ollama 0.30 moved to a current llama.cpp. The one built into the releases
+# before it loads only these GGUF architectures from Hugging Face (the
+# LLM_ARCH_NAMES of Ollama 0.24.0); any other fails with "unable to load model".
+OLLAMA_MIN_VERSION = (0, 30)
+OLLAMA_OLD_ARCHS = frozenset('''
+    clip llama llama4 deci falcon grok gpt2 gptj gptneox mpt baichuan
+    starcoder refact bert nomic-bert nomic-bert-moe neo-bert jina-bert-v2
+    jina-bert-v3 bloom stablelm qwen qwen2 qwen2moe qwen2vl qwen3 qwen3moe
+    qwen3next qwen3vl qwen3vlmoe phi2 phi3 phimoe plamo plamo2 codeshell
+    orion internlm2 minicpm minicpm3 gemma gemma2 gemma3 gemma3n
+    gemma-embedding starcoder2 mamba mamba2 jamba falcon-h1 xverse
+    command-r cohere2 dbrx olmo olmo2 olmoe openelm arctic deepseek
+    deepseek2 chatglm glm4 glm4moe bitnet t5 t5encoder jais nemotron
+    nemotron_h nemotron_h_moe exaone exaone4 rwkv6 rwkv6qwen2 rwkv7 arwkv7
+    granite granitemoe granitehybrid chameleon solar wavtokenizer-dec plm
+    bailingmoe bailingmoe2 dots1 arcee afmoe ernie4_5 ernie4_5-moe
+    hunyuan-moe hunyuan-dense smollm3 gpt-oss lfm2 lfm2moe dream
+    smallthinker llada llada-moe seed_oss grovemoe apertus minimax-m2
+    cogvlm rnd1 pangu-embedded mistral3
+'''.split())
+OLLAMA_UPDATE_CMD = 'curl -fsSL https://ollama.com/install.sh | sh'
+
+
+def ollama_version(host='', timeout=2):
+    """The version of the Ollama server at `host` ('0.24.0'), '' if unknown."""
+    try:
+        r = requests.get(((host or '').rstrip('/') or 'http://localhost:11434')
+                         + '/api/version', timeout=timeout)
+        r.raise_for_status()
+        return str(r.json().get('version') or '')
+    except Exception:
+        return ''
+
+
+def ollama_outdated(version):
+    """True for an Ollama version before OLLAMA_MIN_VERSION (False if unknown)."""
+    m = re.match(r'v?(\d+)\.(\d+)', version or '')
+    return bool(m) and (int(m[1]), int(m[2])) < OLLAMA_MIN_VERSION
+
+
+def ollama_load_hint(err, host=''):
+    """What to do about a chat error, when it is Ollama failing to load the
+    model ('' for any other error)."""
+    if not re.search(r'(?i)unable to load model|unknown model architecture',
+                     str(err)):
+        return ''
+    ver = ollama_version(host)
+    if ollama_outdated(ver):
+        return ('Ollama %s is probably too old for this model. Update it (%s), '
+                'or pick another Model in Manage AI.' % (ver, OLLAMA_UPDATE_CMD))
+    return ('Ollama could not load this model: it may need a newer Ollama, or '
+            'more memory. Pick another Model in Manage AI.')
+
+
 def install_warnings(name, quant, engine, hw=None, host='', test=None):
     """Every reason the install of catalog row `name` at `quant` on `engine`
     may not work on this machine, as sentences (empty = nothing to warn).
@@ -1079,8 +1150,9 @@ def install_warnings(name, quant, engine, hw=None, host='', test=None):
       - Strata does not list the detected GPU;
       - not enough free disk for the download (and, for a split GGUF on
         Ollama, the merge);
-      - Ollama: the server's last Test Connection failed, or (for a split
-        GGUF) llama-gguf-split is missing.
+      - Ollama: the server's last Test Connection failed, it is too old for
+        the model's architecture, or (for a split GGUF) llama-gguf-split is
+        missing.
     `test` is the last Test Connection record of `host` (None = untested)."""
     warns = []
     model = gguf_label_name(name)
@@ -1116,6 +1188,15 @@ def install_warnings(name, quant, engine, hw=None, host='', test=None):
             warns.append('The last Test Connection to the Ollama server (%s) '
                          'failed: the install will fail unless it is running.'
                          % (host or 'default'))
+        base = model[:-len(ABLITERATED_TAG)] \
+            if model.endswith(ABLITERATED_TAG) else model
+        arch = load_gguf_archs().get(base)
+        if arch and arch not in OLLAMA_OLD_ARCHS:
+            ver = ollama_version(host)
+            if ollama_outdated(ver):
+                warns.append('Your Ollama (%s) is probably too old for this model '
+                             '(type %s): it may download but not load. Update '
+                             'Ollama first: %s' % (ver, arch, OLLAMA_UPDATE_CMD))
         if size and size > 20 and not shutil.which('llama-gguf-split'):
             warns.append('Models this big usually come split in parts, which '
                          'Ollama cannot pull: merging them needs llama-gguf-split '
@@ -1170,6 +1251,24 @@ def gguf_pick_quant(repo, quant):
         if files:
             return q, files
     return quant, []
+
+
+def gguf_available_quants(name):
+    """The GGUF_QUANTS an install row can be installed at: those one of its
+    candidate repos has, itself or through a fallback (what gguf_resolve would
+    find). [] when there is none. Raises on a network error."""
+    repo = gguf_repo(name)
+    if not repo:                         # not a Hugging Face GGUF: no limit
+        return list(GGUF_QUANTS)
+    found = set()
+    for repo in _GGUF_ALTS.get(gguf_label_name(name)) or [repo]:
+        paths = [p.lower() for p, _sz in hf_gguf_files(repo, '')]
+        found.update(q for q in GGUF_QUANTS
+                     if any(f.lower() in p for f in gguf_quant_fallbacks(q)
+                            for p in paths))
+        if len(found) == len(GGUF_QUANTS):
+            break
+    return [q for q in GGUF_QUANTS if q in found]
 
 
 def gguf_resolve(name, quant):

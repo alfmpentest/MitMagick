@@ -722,6 +722,78 @@ class EngineAndGgufTest(unittest.TestCase):
         self.assertEqual(R.short_model_name(
             'hf.co/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M'), 'Qwen4-35B-A3B:UD-Q4_K_M')
 
+    def test_available_quants(self):
+        files = {'x/a-GGUF': ['a-Q5_1.gguf'], 'x/b-GGUF': ['b.Q4_K_M.gguf'],
+                 'x/c-GGUF': ['c.IQ4_XS.gguf']}
+        alts = {'m (O)': ['x/a-GGUF'], 'n (O)': ['x/a-GGUF', 'x/b-GGUF'],
+                'p (O)': ['x/c-GGUF']}
+        with mock.patch.dict(_G, hf_gguf_files=lambda r, q: [
+                (f, 1) for f in files[r]]), \
+                mock.patch.dict(_G['_GGUF_ALTS'], alts), \
+                mock.patch.dict(_G['_GGUF_NAMES'],
+                                {n: r[0] for n, r in alts.items()}):
+            get = _bootstrap.REAL_GGUF_AVAILABLE_QUANTS
+            self.assertEqual(get('m (O)'), [])
+            # Q4_K_XL falls back to Q4_K_M, as the install does
+            self.assertEqual(get('13 GB · n (O)'), ['UD-Q4_K_M', 'UD-Q4_K_XL'])
+            self.assertEqual(get('p (O)'), ['UD-IQ4_XS'])
+
+    def test_quant_none_available(self):
+        d = self.d
+        d._sync_engine_state()
+        d._quant_var.set('UD-Q4_K_M')
+        d._quants_known.update({'Qwen3-8B': [], 'Qwen3-14B': ['UD-IQ4_XS'],
+                                'Qwen4-35B-A3B': list(R.GGUF_QUANTS)})
+
+        def pick(name):
+            d._install_var.set(name)
+            d._check_quants()
+            return (d._quant_var.get(), d._quant_btn._dd_options,
+                    str(d._install_go.cget('state')))
+        none = R.NO_GGUF_QUANT
+        self.assertEqual(none, 'None available')
+        self.assertEqual(pick('Qwen3-8B'), (none, [none], 'disabled'))
+        with _sync_install() as (dl, _pop):
+            d._install_model()
+        dl.assert_not_called()
+        self.assertEqual(d._gather()['gguf_quant'], 'UD-Q4_K_M')  # kept
+        d._sync_engine_state()                                    # and stable
+        self.assertEqual(d._quant_var.get(), none)
+        self.assertEqual(pick('Qwen3-14B'),
+                         ('UD-IQ4_XS', ['UD-IQ4_XS'], 'normal'))
+        self.assertEqual(pick('Qwen4-35B-A3B'),
+                         ('UD-Q4_K_M', list(R.GGUF_QUANTS), 'normal'))
+
+    def test_quants_looked_up_again_after_catalog_refresh(self):
+        d, posted, ran = self.d, [], []
+        found = {'quants': []}
+
+        class Thread:                      # runs when the test says so
+            def __init__(self, target, daemon=None):
+                self.start = lambda: ran.append(target)
+        with mock.patch.dict(_G, gguf_available_quants=lambda n: found['quants'],
+                             UiInbox=mock.Mock(**{'of.return_value.post':
+                                                  posted.append})), \
+                mock.patch.object(_G['threading'], 'Thread', Thread):
+            def step():
+                ran.pop(0)()
+                posted.pop(0)()
+            d._quants_known, d._quants_asked = {}, set()
+            d._gguf_fetching = False
+            d._fetch_gguf_catalog()
+            d._install_var.set('Qwen3-8B')
+            d._check_quants()
+            refresh, stale = ran.pop(0), ran.pop(0)
+            stale()                        # looked up on the old catalog…
+            refresh()
+            posted.pop(1)()                # …the refresh lands first
+            posted.pop(0)()                # …the old result is dropped
+            self.assertNotIn('Qwen3-8B', d._quants_known)
+            found['quants'] = ['UD-Q4_K_M']
+            step()
+        self.assertEqual(d._quants_known, {'Qwen3-8B': ['UD-Q4_K_M']})
+        self.assertEqual(d._quant_btn._dd_options, ['UD-Q4_K_M'])
+
     def test_quant_always_enabled(self):
         self.d._install_var.set('qwen3:4b')
         self.assertEqual(str(self.d._quant_btn.cget('state')), 'normal')
@@ -1397,6 +1469,54 @@ class InstallWarningsTest(unittest.TestCase):
                                    'strata', self.HW)
         self.assertEqual(len(w), 1)
         self.assertIn('Strata does not list your GPU', w[0])
+
+    def test_ollama_too_old_for_the_model(self):
+        def warns(name, version, engine='ollama'):
+            with mock.patch.dict(_G, free_disk_gb=lambda p: 500.0,
+                                 load_gguf_archs=lambda: {
+                                     'gemma-4-26B-A4B-it': 'gemma4',
+                                     'Qwen3-8B': 'qwen3'},
+                                 ollama_version=lambda *a, **k: version):
+                return R.install_warnings(name, 'UD-Q4_K_M', engine, self.HW)
+        for name in ('gemma-4-26B-A4B-it', 'gemma-4-26B-A4B-it (O)'):
+            w = warns(name, '0.24.0')
+            self.assertEqual(len(w), 1)
+            self.assertIn('Your Ollama (0.24.0) is probably too old', w[0])
+            self.assertIn(R.OLLAMA_UPDATE_CMD, w[0])
+            self.assertEqual(warns(name, '0.40.25'), [])
+            self.assertEqual(warns(name, ''), [])          # unknown version
+            self.assertEqual(warns(name, '0.24.0', 'llamacpp'), [])
+        self.assertEqual(warns('Qwen3-8B', '0.24.0'), [])  # an older type
+        self.assertEqual(warns('not-in-catalog', '0.24.0'), [])
+
+    def test_ollama_version(self):
+        for v, old in (('0.9.1', True), ('0.29.9', True), ('0.30.0', False),
+                       ('v0.40.25', False), ('1.0.0', False), ('', False)):
+            self.assertEqual(R.ollama_outdated(v), old, v)
+        resp = mock.MagicMock()
+        resp.json.return_value = {'version': '0.24.0'}
+        with mock.patch.object(_G['requests'], 'get', return_value=resp) as get:
+            self.assertEqual(_bootstrap.REAL_OLLAMA_VERSION(HOST), '0.24.0')
+        self.assertEqual(get.call_args[0][0], HOST + '/api/version')
+        with mock.patch.object(_G['requests'], 'get', side_effect=OSError):
+            self.assertEqual(_bootstrap.REAL_OLLAMA_VERSION(HOST), '')
+
+    def test_chat_load_error_says_what_to_do(self):
+        def chat(error, version):
+            client = mock.Mock()
+            client.chat.side_effect = RuntimeError(error)
+            c = R.ollama(model='m', host=HOST)
+            with mock.patch.object(c, '_client', return_value=client), \
+                    mock.patch.dict(_G, OLLAMA_AVAILABLE=True,
+                                    ollama_version=lambda *a, **k: version):
+                return c.chat_stream([])
+        load = 'unable to load model: /blobs/sha256-e0 (status code: 500)'
+        out = chat(load, '0.24.0')
+        self.assertTrue(out.startswith('[AI error: Ollama 0.24.0 is probably '
+                                       'too old'), out)
+        self.assertIn(load, out)
+        self.assertIn('more memory', chat(load, '0.40.25'))
+        self.assertEqual(chat('boom', '0.24.0'), '[AI error: boom]')
 
     def test_pull_without_ollama_library_uses_http(self):
         resp = mock.MagicMock()

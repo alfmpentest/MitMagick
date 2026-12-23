@@ -46,7 +46,7 @@ def _csrf_arg(enabled):
 # ─────────────────────────────────────────────
 # Settings dialog
 # ─────────────────────────────────────────────
-APP_VERSION = '1.1.4'    # shown in Settings ▸ About next to the name
+APP_VERSION = '1.1.5'    # shown in Settings ▸ About next to the name
 
 # Settings ▸ Change log: (version, one line per new feature / fix) for every
 # published version. Add the new version's lines here when publishing it; the
@@ -84,6 +84,12 @@ CHANGELOG = (
     )),
     ('1.1.4', (
         'Manage AI no longer cuts its buttons when opened with Claude selected',
+    )),
+    ('1.1.5', (
+        "Quant lists only what the picked model has, or 'None available'",
+        'Install warns when Ollama is too old for the model',
+        '(O) models look in 5 Hugging Face repos instead of 3',
+        "Chat says what to do when Ollama can't load a model",
     )),
 )
 
@@ -745,7 +751,8 @@ class AISettingsDialog(_SettingsPopup):
         self._install_var = tk.StringVar(value=saved_install)
         i_opts, i_divs = [saved_install], set()
         self._install_btn = styled_dropdown(
-            self._irow, self._install_var, i_opts, width=INSTW, dividers=i_divs)
+            self._irow, self._install_var, i_opts, width=INSTW, dividers=i_divs,
+            command=lambda _v: self._check_quants())
         self._install_btn.pack(side='left')
         # A catalog name longer than the button is shown cut (the list shows it
         # whole), so a long GGUF name never stretches the dialog.
@@ -855,9 +862,12 @@ class AISettingsDialog(_SettingsPopup):
         quant = self.settings.get('gguf_quant', DEFAULT_GGUF_QUANT)
         self._quant_var = tk.StringVar(
             value=quant if quant in GGUF_QUANTS else DEFAULT_GGUF_QUANT)
+        self._quant_held = None     # the user's quant while its model lacks it
+        self._quants_known = {}     # model name → its available quants
+        self._quants_asked = set()  # model names being looked up
         self._quant_btn = styled_dropdown(
             self._erow, self._quant_var, list(GGUF_QUANTS),
-            command=lambda _v: self._sync_engine_state(),
+            command=self._pick_quant,
             width=max(len(q) for q in GGUF_QUANTS) + 5)
         self._quant_btn.pack(side='left')
         attach_tooltip(self._quant_btn,
@@ -865,7 +875,8 @@ class AISettingsDialog(_SettingsPopup):
                        'as 3-bit '
                        'loses too much quality. UD-IQ4_XS is the smallest, UD-Q4_K_M '
                        'the standard 4-bit, UD-Q4_K_XL the most accurate. The '
-                       'Install list shows each model\'s size at this quant.')
+                       'Install list shows each model\'s size at this quant. '
+                       'Only the quants the picked model has are listed.')
 
         # ── Line 4 (Ollama only) — the detected hardware the install list is
         #    rated against (✓ fits the GPU · ◐ needs RAM offload · ✗ too big). ──
@@ -1188,7 +1199,7 @@ class AISettingsDialog(_SettingsPopup):
         from Hugging Face once per dialog."""
         self._detect_hardware()
         opts, divs = gguf_catalog_sections(
-            load_gguf_catalog(), self._quant_var.get(), HW_INFO[0],
+            load_gguf_catalog(), self._rating_quant(), HW_INFO[0],
             load_gguf_abliterated())
         # Keep the picked model across a refill (its row's size/mark change
         # with the quant or hardware); start on Qwen4-35B-A3B otherwise.
@@ -1203,7 +1214,78 @@ class AISettingsDialog(_SettingsPopup):
             self._install_btn._dd_dividers = divs
             fill_dropdown(self._install_btn, opts)
         except tk.TclError:
-            pass
+            return
+        self._check_quants()
+
+    def _rating_quant(self):
+        """The quant the install list is sized at: the shown one, or the user's
+        while it shows 'None available'."""
+        shown = self._quant_var.get()
+        return shown if shown in GGUF_QUANTS else (
+            self._quant_held or DEFAULT_GGUF_QUANT)
+
+    def _pick_quant(self, _value=None):
+        """The user picked a quant: it replaces the held one."""
+        if self._quant_var.get() in GGUF_QUANTS:
+            self._quant_held = None
+        self._sync_engine_state()
+
+    def _check_quants(self):
+        """Offer only the quants the picked model has on Hugging Face, looked up
+        once per model on a worker thread. Until that is known (or when the
+        lookup fails) every quant is offered."""
+        name = gguf_label_name(self._install_var.get())
+        known = self._quants_known.get(name)
+        self._show_quants(GGUF_QUANTS if known is None else known)
+        if known is not None or not name or name in self._quants_asked \
+                or not REQUESTS_AVAILABLE:
+            return
+        # (a catalog refresh replaces both, dropping lookups still running)
+        found, asked = self._quants_known, self._quants_asked
+        asked.add(name)
+        inbox = UiInbox.of(self)
+
+        def worker():
+            try:
+                quants = gguf_available_quants(name)
+            except Exception as e:
+                dbg_warn('gguf quants not looked up', cat='ai', model=name, err=e)
+                quants = None
+
+            def done():
+                asked.discard(name)
+                if quants is None:
+                    return
+                found[name] = quants
+                if found is self._quants_known and \
+                        gguf_label_name(self._install_var.get()) == name:
+                    self._check_quants()
+            inbox.post(done)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _show_quants(self, quants):
+        """List `quants` in the Quant dropdown, or 'None available' (with Install
+        off) when empty. The user's quant is held while the model lacks it, and
+        comes back with a model that has it."""
+        before = self._rating_quant()
+        want = self._quant_held or before
+        opts = list(quants) or [NO_GGUF_QUANT]
+        pick = want if want in opts else opts[0]
+        self._quant_held = None if pick == want else want
+        try:
+            if self._quant_var.get() != pick:
+                self._quant_var.set(pick)
+            fill_dropdown(self._quant_btn, opts)
+            if self._install_go.cget('text') == 'Install model':  # not busy
+                self._install_go.config(state=self._install_state())
+        except tk.TclError:
+            return
+        if self._rating_quant() != before:
+            self._sync_engine_state()          # re-size the install list
+
+    def _install_state(self):
+        return 'disabled' if self._quant_var.get() == NO_GGUF_QUANT else 'normal'
 
     def _detect_hardware(self):
         """Detect the GPU / VRAM / RAM once per session on a worker thread, then
@@ -1248,6 +1330,8 @@ class AISettingsDialog(_SettingsPopup):
                 return
 
             def done():
+                # a model's repos may have changed: look its quants up again
+                self._quants_known, self._quants_asked = {}, set()
                 self._sync_engine_state()
             inbox.post(done)
 
@@ -1268,7 +1352,7 @@ class AISettingsDialog(_SettingsPopup):
         ~/.mitmagick/models, for the server to be started with."""
         name, quant = self._install_var.get().strip(), self._quant_var.get()
         engine = engine_key(self._engine_var.get())
-        if not name:
+        if not name or quant == NO_GGUF_QUANT:
             return
         # Never blocked: every incompatibility is shown, the user decides.
         warns = install_warnings(name, quant, engine, HW_INFO[0],
@@ -1342,7 +1426,8 @@ class AISettingsDialog(_SettingsPopup):
         refresh the Model list if the host is still the one we pulled onto. (The
         outcome itself is in the Install popup.)"""
         try:
-            self._install_go.config(text='Install model', state='normal')
+            self._install_go.config(text='Install model',
+                                    state=self._install_state())
         except tk.TclError:
             return
         if ok and self._provider_var.get() != 'Claude' \
@@ -1389,7 +1474,7 @@ class AISettingsDialog(_SettingsPopup):
             'wizard_model': model,
             'ollama_host': self._host_var.get().strip().rstrip('/'),
             'ollama_engine': engine_key(self._engine_var.get()),
-            'gguf_quant': self._quant_var.get(),
+            'gguf_quant': self._quant_held or self._quant_var.get(),
             'gguf_install': gguf_label_name(self._install_var.get()),
             'temperature': round(float(self._temp_var.get()), 2),
             'top_p': round(float(self._top_p_var.get()), 2),
