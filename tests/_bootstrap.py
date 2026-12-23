@@ -63,11 +63,15 @@ def _sandbox_user_data(ns, base):
     ns.GGUF_CATALOG_FILE = base / 'gguf_catalog.json'
     ns.GGUF_MODELS_DIR = base / 'models'
     ns.fetch_gguf_catalog = lambda *a, **k: []
+    ns.ollama_version = lambda *a, **k: ''
+    ns.gguf_available_quants = lambda *a, **k: list(mitmagick.GGUF_QUANTS)
     # …and the hardware is a fixed, known machine (no nvidia-smi / lspci runs).
     ns.detect_hardware = lambda: dict(TEST_HARDWARE)
 
 
 REAL_FETCH_GGUF_CATALOG = mitmagick.fetch_gguf_catalog
+REAL_OLLAMA_VERSION = mitmagick.ollama_version
+REAL_GGUF_AVAILABLE_QUANTS = mitmagick.gguf_available_quants
 REAL_DETECT_HARDWARE = mitmagick.detect_hardware
 TEST_HARDWARE = {'gpu': 'NVIDIA GeForce RTX 4090', 'vendor': 'nvidia',
                  'vram_gb': 24.0, 'ram_gb': 64.0,
