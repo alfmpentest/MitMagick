@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """build-examples.py — build MitMagick's dedicated "Examples" Tips section.
 
-The worked PortSwigger labs are already in the Tips data: each lab's solution is
-embedded as an "Example: <lab>" section under the matching topic's theory pages,
-already MitMagick-worded (Burp Intruder → the Fuzzer, Collaborator → Servitor, …)
-with no third-party tool names and no external links. This script does NOT redo
-that cleaning from the raw labs — it MOVES those cleaned sections into a single
-browsable "Examples" category: one subcategory per topic, one page per lab.
+The worked exercises are already in the Tips data: each solution is
+embedded as an "Example: <exercise>" section under the matching topic's theory
+pages, already MitMagick-worded (every third-party tool name mapped to its
+MitMagick equivalent) with no external links. This script does NOT redo that
+cleaning from the raw sources — it MOVES those cleaned sections into a single
+browsable "Examples" category: one subcategory per topic, one page per exercise.
 
 CONSOLIDATED: the examples live in ONE place. This script lifts each "Example:"
 section OUT of its theory page (leaving only the theory) and gathers them under

@@ -1,4 +1,4 @@
-"""The Tips "Examples" index — the worked PortSwigger labs, CONSOLIDATED out of
+"""The Tips "Examples" index — the worked exercises, CONSOLIDATED out of
 the theory pages' own (already MitMagick-worded) "Example:" sections into one
 browsable category pinned right after "Cheat sheets". Each lab lives in one place:
 the theory page keeps its theory, the Examples index holds the walk-through.

@@ -9,7 +9,7 @@ Curated collections of **real, upstream** wordlists, offered as **Places** secti
 - **FuzzDB** (`FDB-`) — https://github.com/fuzzdb-project/fuzzdb
 - **Assetnote** (`AN-`) — https://wordlists.assetnote.io/ (API-route & parameter lists, in Recon & Enum.)
 - **jailbreak_llms** (`VZ-`) — https://github.com/verazuo/jailbreak_llms (in-the-wild jailbreak prompts, in Web LLM)
-- **PortSwigger cheat sheets** (`PS-`) — XSS, SQL injection and URL validation bypass (SSRF / CORS / open redirect) payloads, built by `build-portswigger-data.py` into `portswigger/cheat-sheets/` (content (c) PortSwigger Ltd, for local, personal use)
+- **Cheat sheets** (`PS-`) — XSS, SQL injection and URL validation bypass (SSRF / CORS / open redirect) payloads, built by `build-kb-data.py` into `kb-source/cheat-sheets/` (for local, personal use)
 
 Rebuild with `build-attack-wordlists.py` (see its docstring). Every type maps to a real upstream list; types with no genuine payload wordlist are left out (covered in Tips), not fabricated. `wordlist_data.py` can gap-fill a curated `MM-<type>.txt`, but none is used at present.
 

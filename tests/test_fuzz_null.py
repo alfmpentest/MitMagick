@@ -1,6 +1,6 @@
 """Fuzzer Null-payloads generator (Generators ▾ → Null payloads…).
 
-Burp's "Null payloads": N empty payloads that substitute NOTHING at a position,
+"Null payloads": N empty payloads that substitute NOTHING at a position,
 so the request is sent N times unchanged — e.g. to repeat each username 5 times
 in a Cluster-bomb run and trip an account lock. mitmagick carries each null as
 the FUZZ_NULL_TOKEN sentinel through the payload box (blank lines are skipped

@@ -1,5 +1,5 @@
 """RowsSearchController — Options ▾ ▸ Search over a table's rows (the Fuzzer
-results, History, Collaborator, Site Structure, Tips). Search all looks in every
+results, History, Servitor, Site Structure, Tips). Search all looks in every
 row's full content (e.g. a result's sent request AND response), Search in the
 selected rows only; ◀ ▶ walk each hit inside the shown boxes before moving to
 the next matching row. Pure/stubbed, no Tk needed.

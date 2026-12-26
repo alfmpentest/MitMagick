@@ -229,7 +229,7 @@ class HeaderRules(unittest.TestCase):
         self.assertIn(('Web cache', 'response headers'), c)
 
     def test_web_cache_row_on_a_miss_too(self):
-        # PortSwigger's path-mapping cache deception lab: the first response is
+        # path-mapping cache-deception scenario: the first response is
         # X-Cache: miss with Cache-Control: max-age=30 — the cache is already
         # visible, one send before the hit.
         n = _node('https://a.test/my-account/abc.js', resp_headers={

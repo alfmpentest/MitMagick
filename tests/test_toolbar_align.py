@@ -75,7 +75,7 @@ class TechScanAlignment(unittest.TestCase):
 
     # The toolbar inter-button spacing the Domain↔Options gap mirrors: every
     # toolbar Btn packs with padx=2, so adjacent buttons sit 4px apart. (Was
-    # measured off the Collaborator→Settings pair before that button was removed.)
+    # measured off the Servitor→Settings pair before that button was removed.)
     _BUTTON_GAP = 4
 
     def test_every_style_uses_cyberpunk_column_width(self):

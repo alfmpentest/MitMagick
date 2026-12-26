@@ -1,4 +1,4 @@
-"""Collaborator (OAST) — mitmagick/oast.py.
+"""Servitor (OAST) — mitmagick/oast.py.
 
 Covers the headless core (tokens, addressing, correlation, DNS parse/response,
 the interaction store, minting) and, where a socket can be bound, the live
@@ -35,41 +35,41 @@ def _dns_query(name, tid=b'\xab\xcd'):
 
 class TokensAndAddressing(unittest.TestCase):
     def test_token_is_dns_safe(self):
-        t = m.collab_mint_token()
+        t = m.servitor_mint_token()
         self.assertTrue(t[0].isalpha())
         self.assertTrue(t.isalnum() and t.islower())
         self.assertEqual(len(t), 12)
-        self.assertNotEqual(t, m.collab_mint_token())   # unique
+        self.assertNotEqual(t, m.servitor_mint_token())   # unique
 
     def test_host_for_domain_vs_ipport(self):
         t = 'abcdef123456'
-        self.assertEqual(m.collab_host_for('oob.example.com', t),
+        self.assertEqual(m.servitor_host_for('oob.example.com', t),
                          t + '.oob.example.com')
-        self.assertEqual(m.collab_host_for('192.168.1.50:8000', t),
+        self.assertEqual(m.servitor_host_for('192.168.1.50:8000', t),
                          '192.168.1.50:8000/' + t)
         # trailing slash tolerated
-        self.assertEqual(m.collab_host_for('10.0.0.1:9/', t), '10.0.0.1:9/' + t)
+        self.assertEqual(m.servitor_host_for('10.0.0.1:9/', t), '10.0.0.1:9/' + t)
 
     def test_token_of_recovers_both_placements(self):
         t = 'abcdef123456'
-        self.assertEqual(m.collab_token_of(t + '.oob.example.com'), t)
-        self.assertEqual(m.collab_token_of('192.168.1.50:8000/' + t + '/leak?x=1'), t)
+        self.assertEqual(m.servitor_token_of(t + '.oob.example.com'), t)
+        self.assertEqual(m.servitor_token_of('192.168.1.50:8000/' + t + '/leak?x=1'), t)
 
 
 class Correlation(unittest.TestCase):
     def test_register_and_correlate(self):
-        t = m.collab_mint_token()
-        m.collab_register(t, 'Fuzzer #1: payload')
-        self.assertEqual(m.collab_correlate(t + '.oob.example.com'),
+        t = m.servitor_mint_token()
+        m.servitor_register(t, 'Fuzzer #1: payload')
+        self.assertEqual(m.servitor_correlate(t + '.oob.example.com'),
                          'Fuzzer #1: payload')
         # token in a URL path (ip:port base) + surrounding junk still correlates
         self.assertEqual(
-            m.collab_correlate('1.2.3.4:8000/%s/x GET /%s/x HTTP/1.1' % (t, t)),
+            m.servitor_correlate('1.2.3.4:8000/%s/x GET /%s/x HTTP/1.1' % (t, t)),
             'Fuzzer #1: payload')
 
     def test_unknown_token_is_empty(self):
-        self.assertEqual(m.collab_correlate('deadbeefcafe.nowhere.test'), '')
-        self.assertEqual(m.collab_correlate(''), '')
+        self.assertEqual(m.servitor_correlate('deadbeefcafe.nowhere.test'), '')
+        self.assertEqual(m.servitor_correlate(''), '')
 
 
 class DnsWire(unittest.TestCase):
@@ -91,7 +91,7 @@ class DnsWire(unittest.TestCase):
 
 class Store(unittest.TestCase):
     def test_add_snapshot_since_clear(self):
-        s = m.CollabStore()
+        s = m.ServitorStore()
         r1 = s.add('dns', 'a.oob.test', '1.2.3.4', raw='x')
         r2 = s.add('http', 'b.oob.test', '5.6.7.8', raw='y')
         self.assertEqual([r['id'] for r in s.snapshot()], [r1['id'], r2['id']])
@@ -102,13 +102,13 @@ class Store(unittest.TestCase):
 
 class ServerMint(unittest.TestCase):
     def test_mint_without_listeners(self):
-        srv = m.CollabServer()
+        srv = m.ServitorServer()
         t, host = srv.mint('oob.example.com')
         self.assertTrue(host.endswith('.oob.example.com'))
-        self.assertEqual(m.collab_token_of(host), t)
+        self.assertEqual(m.servitor_token_of(host), t)
 
     def test_singleton(self):
-        self.assertIs(m.collab_server(), m.collab_server())
+        self.assertIs(m.servitor_server(), m.servitor_server())
 
 
 class LiveCapture(unittest.TestCase):
@@ -129,20 +129,20 @@ class LiveCapture(unittest.TestCase):
 
     def _configure(self, **over):
         self._app.settings.update(
-            collab_mode='local', collab_bind_ip='127.0.0.1',
-            collab_https_enabled=False, collab_dns_enabled=True)
+            servitor_mode='local', servitor_bind_ip='127.0.0.1',
+            servitor_https_enabled=False, servitor_dns_enabled=True)
         self._app.settings.update(over)
 
     def test_http_and_dns_capture_and_correlate(self):
         http_port = _free_port()
         dns_port = _free_port(socket.SOCK_DGRAM)
-        self._configure(collab_http_port=http_port, collab_dns_port=dns_port,
-                        collab_domains=['oob.test'], collab_active_domain='oob.test')
-        self.srv = m.CollabServer()
+        self._configure(servitor_http_port=http_port, servitor_dns_port=dns_port,
+                        servitor_domains=['oob.test'], servitor_active_domain='oob.test')
+        self.srv = m.ServitorServer()
         if not self.srv.start():
             self.skipTest('could not start listeners: %s' % self.srv.last_error)
         tok, _host = self.srv.mint()
-        m.collab_register(tok, 'Fuzzer #7: test')
+        m.servitor_register(tok, 'Fuzzer #7: test')
         time.sleep(0.15)
         # HTTP callback (token in the path)
         try:
@@ -165,20 +165,20 @@ class LiveCapture(unittest.TestCase):
         self.assertIn('dns', kinds)
         for r in snap:
             self.assertEqual(
-                m.collab_correlate('%s %s' % (r['target'], r.get('raw', ''))),
+                m.servitor_correlate('%s %s' % (r['target'], r.get('raw', ''))),
                 'Fuzzer #7: test')
 
     def test_vps_poll_endpoint(self):
         http_port = _free_port()
-        self._configure(collab_http_port=http_port, collab_dns_enabled=False,
-                        collab_vps_token='sekret')
-        self.srv = m.CollabServer()
+        self._configure(servitor_http_port=http_port, servitor_dns_enabled=False,
+                        servitor_vps_token='sekret')
+        self.srv = m.ServitorServer()
         if not self.srv.start():
             self.skipTest('could not start listener: %s' % self.srv.last_error)
         self.srv.store.add('dns', 'abc.oob.test', '9.9.9.9', raw='DNS query',
                            reply='A 1.2.3.4')
         time.sleep(0.15)
-        base = 'http://127.0.0.1:%d%s' % (http_port, m._COLLAB_POLL_PATH)
+        base = 'http://127.0.0.1:%d%s' % (http_port, m._SERVITOR_POLL_PATH)
         # wrong token → 403
         with self.assertRaises(urllib.error.HTTPError) as cm:
             urllib.request.urlopen(base + '?token=nope&since=0', timeout=3)

@@ -26,13 +26,13 @@ import threading as _cj_threading
 
 # iframe `sandbox` tokens offered in the Clickjacker's Options ▾ ▸ Sandbox, in
 # the order they are emitted. allow-forms / allow-scripts neutralise frame-buster
-# scripts when allow-top-navigation is omitted (Web Security Academy — Frame
-# busting scripts: the framed page can no longer check if it is the top window).
+# scripts when allow-top-navigation is omitted (classic frame-busting
+# defeat: the framed page can no longer check if it is the top window).
 _CJ_SANDBOX_TOKENS = ('allow-forms', 'allow-scripts', 'allow-same-origin',
                       'allow-popups', 'allow-modals', 'allow-top-navigation')
 
 # Per-decoy CSS class names for multistep clickjacking (firstClick, secondClick,
-# … then clickN), matching the Web Security Academy Multistep clickjacking lab.
+# … then clickN), for multistep clickjacking.
 _CJ_ORDINALS = ('first', 'second', 'third', 'fourth', 'fifth', 'sixth',
                 'seventh', 'eighth', 'ninth', 'tenth')
 
@@ -342,7 +342,7 @@ class ClickjackerDialog(tk.Toplevel):
         # iframe sandbox tokens (Options ▸ Sandbox). With allow-forms / allow-
         # scripts selected and allow-top-navigation omitted, a frame-buster script
         # can't check whether it is the top window, so the frame is not busted
-        # (Web Security Academy — Frame busting scripts). None selected = no
+        # (classic frame-busting defeat). None selected = no
         # sandbox attribute, so the default output matches the base template.
         self._sandbox = {tok: tk.BooleanVar(value=False)
                          for tok in _CJ_SANDBOX_TOKENS}

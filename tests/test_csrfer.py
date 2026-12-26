@@ -54,7 +54,7 @@ class Builder(unittest.TestCase):
 
     def test_get_method_bypass_body_becomes_input(self):
         # POST → GET (token validation depends on method): the body param must
-        # appear as a hidden input in the GET form, matching the PortSwigger PoC.
+        # appear as a hidden input in the GET form, matching the expected PoC.
         html = R.csrf_poc_html(
             'GET', 'https://lab.net/my-account/change-email',
             body_pairs=[('email', 'anything@web-security-academy.net')])

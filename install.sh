@@ -268,7 +268,7 @@ fi
 [ -f "$SCRIPT_DIR/requirements.txt" ] && cp -f "$SCRIPT_DIR/requirements.txt" "$INSTALL_DIR/"
 [ -f "$SCRIPT_DIR/mitmagick_fingerprints.json" ] && \
     cp -f "$SCRIPT_DIR/mitmagick_fingerprints.json" "$INSTALL_DIR/"
-# Tips popup data (Web Security Academy learning paths, loaded via resource_path).
+# Tips popup data (web-security learning paths, loaded via resource_path).
 [ -f "$SCRIPT_DIR/mitmagick_tips.json" ] && \
     cp -f "$SCRIPT_DIR/mitmagick_tips.json" "$INSTALL_DIR/"
 # Possible Attack Surface data (gitleaks secret rules + retire.js libraries,
@@ -278,12 +278,11 @@ fi
 # Models run raw (no Modelfile / persona): remove the instruction file and the
 # model build script an older install left behind.
 rm -f "$INSTALL_DIR/Modelfile.wizard-ai" "$INSTALL_DIR/build-mitmagick-ai.sh"
-# Wizard knowledge base, bundled in the repo so every install carries it: the
-# PortSwigger base (all Academy labs + cheat-sheet payloads, built by
-# build-portswigger-data.py). aiclient.KnowledgeBase loads it via resource_path.
-if [ -d "$SCRIPT_DIR/portswigger" ]; then
-    rm -rf "$INSTALL_DIR/portswigger"
-    cp -rf "$SCRIPT_DIR/portswigger" "$INSTALL_DIR/"
+# Cheat-sheet payload lists (built by build-kb-data.py). The
+# Wizard's knowledge base is the Tips data above + mitmagick/concepts.py.
+if [ -d "$SCRIPT_DIR/kb-source" ]; then
+    rm -rf "$INSTALL_DIR/kb-source"
+    cp -rf "$SCRIPT_DIR/kb-source" "$INSTALL_DIR/"
 fi
 # Bundled icons folder — the app icon (mitmagick-ico.png, used by the toolbar
 # logo and the menu launcher) and the node-type icons the graph loads as PNGs.

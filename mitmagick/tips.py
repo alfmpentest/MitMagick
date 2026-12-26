@@ -6,8 +6,8 @@
 # ─────────────────────────────────────────────
 # Tips — a reading popup over the bundled web-security learning material
 # ─────────────────────────────────────────────
-# The data (mitmagick_tips.json at the install/repo root) holds PortSwigger Web
-# Security Academy's Learning Paths (labs removed), kept in the Academy's own
+# The data (mitmagick_tips.json at the install/repo root) holds the bundled
+# web-security Learning Paths, kept in their own
 # hierarchy:
 #   category    = a learning path   (title, description)
 #   subcategory = a section of it   (title)
@@ -44,7 +44,7 @@ _TIPS_URL = _tips_re.compile(r'https?://\S+')
 
 # Categories pinned to the front of the reader, in this order, whatever their
 # position in the file: the curated Cheat sheets, then the lab Examples. The
-# rest (the Academy learning paths) keep their file order after them.
+# rest (the learning paths) keep their file order after them.
 _TIPS_PINNED = ('Cheat sheets', 'Examples')
 
 
@@ -158,7 +158,7 @@ class TipsDialog(tk.Toplevel):
     def __init__(self, parent, app=None, data=None):
         super().__init__(parent, bg=C['bg'])
         self.app = app
-        self.title('Tips — Web Security Academy learning paths')
+        self.title('Tips — web-security learning paths')
         self.configure(bg=C['bg'])
         self.geometry('1100x640')
         remember_popup_geometry(self, 'TipsDialog')

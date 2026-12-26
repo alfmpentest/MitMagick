@@ -2948,8 +2948,8 @@ class InterceptProxy:
         self._pending: deque[ProxyFlow] = deque()
         self._current: ProxyFlow | None = None
         # "Forward all" (feature: HTTP forward-all) forwards the shown flow and
-        # then turns interception OFF (OWASP ZAP "Continue" / Burp "Intercept
-        # off") — see resolve('forward_all'). No armed state, timer or navigation
+        # then turns interception OFF (an intercepting proxy's
+        # "intercept off") — see resolve('forward_all'). No armed state, timer or navigation
         # heuristic; the user re-enables Intercept to trap the next action.
         # Conditional breakpoints (feature #2) and Replacer rules (feature #3).
         # The app loads these from the SessionStore and pushes them in via the
@@ -3317,7 +3317,7 @@ class InterceptProxy:
         (head+body) is parsed back into the flow before it is released.
 
         'forward_all' forwards this flow (with its edits) and then turns
-        interception OFF — exactly OWASP ZAP's "Continue" and Burp's "Intercept
+        interception OFF — an intercepting proxy's "intercept
         off": every other held flow is released and all subsequent traffic flows
         through until the user re-enables Intercept. There is deliberately NO
         timer, idle window or navigation heuristic and NO auto re-arm; the user
@@ -5152,7 +5152,7 @@ class ProxyPanel(tk.Frame):
                                      'the next one.')
         # ▶ Forward all: release the current item AND everything held, then turn
         # Intercept OFF so all later traffic flows until the user re-enables it
-        # (HTTP: ZAP "Continue" / Burp "Intercept off"; WS: forward this stream's
+        # (HTTP: an intercepting proxy's "intercept off"; WS: forward this stream's
         # frames). Always visible, between Forward and Drop. Serves both HTTP and
         # WS (see _forward_all).
         self.fwdall_btn = Btn(bar, text='▶', width=_ACT_W,
@@ -5509,7 +5509,7 @@ class ProxyPanel(tk.Frame):
     def _forward_all(self):
         """Forward all (▶): release the shown item and everything held, then turn
         Intercept OFF so all subsequent traffic flows until the user re-enables it
-        — OWASP ZAP's "Continue" / Burp's "Intercept off" (no auto re-arm). A held
+        — an intercepting proxy's "intercept off" (no auto re-arm). A held
         WS frame takes priority — resolve_ws('forward_all') forwards the rest of
         THAT WebSocket stream's frames (its own per-connection control)."""
         if self._ws_current is not None:

@@ -101,8 +101,8 @@ class ResetViewMenu(unittest.TestCase):
         finally:
             top.destroy()
 
-    def test_collaborator(self):
-        d = R.CollaboratorDialog(_root)
+    def test_servitor(self):
+        d = R.ServitorDialog(_root)
         try:
             _pump(d)
             self.assertIn('Reset view', _menu_labels(d._config_items()))

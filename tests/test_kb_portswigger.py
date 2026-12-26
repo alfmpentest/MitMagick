@@ -1,7 +1,7 @@
-"""The Wizard's knowledge base: the bundled PortSwigger base (every Academy lab
-+ the cheat-sheet payloads) is the sole knowledge base, and for each request the
-sections that best match it reach the model — not just a title index. Plus the
-bundled data itself (labs, cheat-sheet .txt lists, their PS- copies in the
+"""The Wizard's knowledge base: it teaches web security (concept definitions +
+the cleaned Tips data), and for each request the sections that best match it
+reach the model — never as a guide to a course or its labs. Plus the bundled
+PortSwigger data itself (labs, cheat-sheet .txt lists, their PS- copies in the
 attack wordlists)."""
 import json
 import re
@@ -65,7 +65,6 @@ class LoadAndSearchTest(unittest.TestCase):
         kb = self.kb()
         hit = kb.relevant('how do I retrieve hidden data with SQL injection?')
         self.assertIn("'+OR+1=1--", hit)            # the lab's solution text
-        self.assertIn('Labs — SQL injection', hit)
         self.assertNotIn('opacity', hit.split('###')[1])   # best hit first
         self.assertIn('opacity', kb.relevant('clickjacking iframe'))
         self.assertEqual(kb.relevant('zzzz qqqq'), '')
@@ -79,7 +78,8 @@ class LoadAndSearchTest(unittest.TestCase):
 
     def test_index_is_compact(self):
         idx = self.kb().index_text()
-        self.assertIn('Labs — SQL injection (1)', idx)
+        self.assertIn('Labs — SQL injection', idx)
+        self.assertNotIn('PortSwigger', idx)        # topics, not a source
         self.assertLessEqual(len(idx), 1500)
 
 
@@ -95,20 +95,97 @@ class WizardContextTest(unittest.TestCase):
         msgs = R.WizardAssistantDialog._kb_context_messages(
             stub, 'clickjacking with a CSRF token')
         self.assertEqual([m['role'] for m in msgs], ['user', 'assistant'])
-        self.assertIn('MOST RELEVANT ENTRIES', msgs[0]['content'])
+        self.assertIn('NOTES FOR THIS QUESTION', msgs[0]['content'])
         self.assertIn('opacity 0.0001', msgs[0]['content'])
         msgs = R.WizardAssistantDialog._kb_context_messages(stub, '')
-        self.assertNotIn('MOST RELEVANT', msgs[0]['content'])
+        self.assertNotIn('NOTES FOR THIS QUESTION', msgs[0]['content'])
+
+    def test_told_to_teach_the_subject(self):
+        stub = type('W', (), {})()
+        stub.kb = R.KnowledgeBase()
+        block = R.WizardAssistantDialog._kb_context_messages(
+            stub, 'what is a null byte?')[0]['content']
+        self.assertTrue(block.startswith(R.KB_HEAD))
+        self.assertIn('Answer the question directly', block)
+        self.assertNotIn('PortSwigger', block)
+        self.assertIn('character with value 0', block)
+
+
+class TeachingBaseTest(unittest.TestCase):
+    """The shipped base: concepts, theory, cheat sheets, techniques."""
+    @classmethod
+    def setUpClass(cls):
+        cls.kb = R.KnowledgeBase()
+
+    def titles(self, query):
+        return re.findall(r'^### (.*)', self.kb.relevant(query), re.M)
+
+    def test_definition_leads(self):
+        for q, want in (
+                ('what is a null byte?', 'Null byte'),
+                ('Explain CSRF', 'CSRF'),
+                ('what is xss', 'XSS'),
+                ('what is the same-origin policy', 'Same-origin policy'),
+                ('what are cookies', 'Cookies and cookie attributes'),
+                ('how does request smuggling work?', 'HTTP request smuggling'),
+                ('whats an IDOR', 'IDOR'),
+                ('what is a padding oracle',
+                 'CBC bit-flipping and padding oracle')):
+            self.assertEqual(self.titles(q)[0], want, q)
+
+    def test_definitions_never_come_from_a_walkthrough(self):
+        walk = [s['content'][:200]
+                for s in self.kb.sections(self.kb.TECHNIQUES)]
+        self.assertGreater(len(walk), 200)          # they are in the base …
+        hit = self.kb.relevant('what is a null byte?')
+        self.assertFalse([w for w in walk if w in hit])     # … but not here
+
+    def test_no_course_or_vendor_narration(self):
+        rx = re.compile(r'(?i)portswigger|\bacademy\b|\blabs?\b')
+        bad = [(m['module'], s['title']) for m in self.kb._module_dicts()
+               for s in m['sections']
+               if rx.search(m['module'] + s['title'] + ' ' + s['content'])]
+        self.assertEqual(bad, [])
+
+    def test_clean_keeps_the_teaching(self):
+        clean = R.KnowledgeBase._clean
+        self.assertEqual(clean('Stored data LABS'), 'Stored data')
+        self.assertEqual(clean('A null byte ends a C string. Try it in the '
+                               'next lab. It is written %00.'),
+                         'A null byte ends a C string. It is written %00.')
+
+    def test_small_talk_gets_no_notes(self):
+        self.assertEqual(self.kb.relevant('hello'), '')
+
+    def test_concepts_survive_a_missing_data_file(self):
+        kb = R.KnowledgeBase()
+        kb.path = '/no/such/file.json'
+        self.assertIn('### Null byte', kb.relevant('what is a null byte?'))
+
+
+class ClaudeTurnTest(unittest.TestCase):
+    def test_resumed_turn_carries_the_matching_notes(self):
+        c = R.claude_cli(model='default')
+        c._started = True
+        msgs = [{'role': 'user', 'content': R.KB_HEAD + ' … notes)'},
+                {'role': 'assistant', 'content': 'Understood.'},
+                {'role': 'user', 'content': '(MEMORY …)'},
+                {'role': 'user', 'content': 'old question'},
+                {'role': 'assistant', 'content': 'old answer'},
+                {'role': 'user', 'content': 'what is a null byte?'}]
+        self.assertEqual(c._turn_prompt(msgs), R.KB_HEAD
+                         + ' … notes)\n\nwhat is a null byte?')
+        self.assertEqual(c._turn_prompt(msgs[-1:]), 'what is a null byte?')
 
 
 ROOT = R.resource_path()
 
 
 @unittest.skipUnless(os.path.exists(os.path.join(
-    ROOT, 'portswigger', 'portswigger_kb.json')), 'PortSwigger data not built')
+    ROOT, 'kb-source', 'kb.json')), 'KB data not built')
 class BundledDataTest(unittest.TestCase):
     def setUp(self):
-        with open(os.path.join(ROOT, 'portswigger', 'portswigger_kb.json'),
+        with open(os.path.join(ROOT, 'kb-source', 'kb.json'),
                   encoding='utf-8') as f:
             self.kb = json.load(f)
 
@@ -117,16 +194,16 @@ class BundledDataTest(unittest.TestCase):
                 for s in m['sections']]
         self.assertGreaterEqual(len(labs), 250)
         self.assertEqual(len(labs), self.kb['metadata']['labs'])
-        # Every lab carries its solution(s) — or says PortSwigger has not
-        # published one (the newest AI-scanner labs).
+        # Every lab carries its solution(s) — or says there is no published
+        # solution (the newest AI-scanner labs).
         missing = [s['title'] for s in labs
                    if not re.search(r'^Solution( \(|:)', s['content'], re.M)]
         self.assertEqual(missing, [])
-        unpublished = [s for s in labs if 'has not published' in s['content']]
+        unpublished = [s for s in labs if 'no published solution' in s['content']]
         self.assertLessEqual(len(unpublished), 10)
 
     def test_cheat_sheet_lists_are_payloads_only(self):
-        d = os.path.join(ROOT, 'portswigger', 'cheat-sheets')
+        d = os.path.join(ROOT, 'kb-source', 'cheat-sheets')
         # One subfolder per vulnerability type, listed in index.json.
         with open(os.path.join(d, 'index.json'), encoding='utf-8') as f:
             idx = json.load(f)

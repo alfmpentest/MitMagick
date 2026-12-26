@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Build MitMagick's PortSwigger data: cheat-sheet payload lists + a knowledge
-base of every Web Security Academy lab.
+"""Build MitMagick's cheat-sheet payload lists + a knowledge base, fetched
+from public web-security pages.
 
 Outputs (committed in the repo, so an install on another PC ships them):
 
-    portswigger/cheat-sheets/<sheet>-<category>.txt
+    kb-source/cheat-sheets/<sheet>-<category>.txt
         Payloads only, one per line, no comments or descriptions:
           xss-*.txt   the Cross-site scripting cheat sheet (every section; the
                       event-handler section from its data file, one vector per
@@ -14,22 +14,22 @@ Outputs (committed in the repo, so an install on another PC ships them):
                       the URL validation bypass cheat sheet (SSRF / CORS /
                       open redirect), one file per payload group; the
                       <allowed> / <attacker> placeholders are kept as-is
-    portswigger/portswigger_kb.json
+    kb-source/kb.json
         Knowledge base in the flat KnowledgeBase shape (modules > sections):
-        one module per Academy topic, one section per lab (title, description,
-        solution), plus a "PortSwigger cheat sheets" module whose sections hold
-        the payloads above. Loaded by aiclient.KnowledgeBase as the Wizard's
-        knowledge base and searched per question.
+        one module per topic, one section per exercise (title, description,
+        solution), plus a "Cheat sheets" module whose sections hold
+        the payloads above. Reference data only: the Wizard's knowledge base is
+        mitmagick_tips.json + mitmagick/concepts.py (aiclient.KnowledgeBase).
 
 build-attack-wordlists.py copies the cheat-sheet lists into the Places
 wordlists (prefix PS-); run it with --reindex after this script.
 
 All pages are public (no login). Requests are paced (--delay, default 1 s) and
-cached under --cache (default ~/.cache/mitmagick-portswigger), so a re-run only
-re-parses. Content (c) PortSwigger Ltd — bundled for local, personal use.
+cached under --cache (default ~/.cache/mitmagick-kb), so a re-run only
+re-parses. Bundled for local, personal use.
 
-    python3 build-portswigger-data.py            # fetch (cached) + build
-    python3 build-portswigger-data.py --refresh  # ignore the cache
+    python3 build-kb-data.py            # fetch (cached) + build
+    python3 build-kb-data.py --refresh  # ignore the cache
 """
 import argparse
 import hashlib
@@ -43,9 +43,9 @@ import time
 import urllib.request
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(ROOT, 'portswigger')
+OUT = os.path.join(ROOT, 'kb-source')
 SHEETS = os.path.join(OUT, 'cheat-sheets')
-KB_FILE = os.path.join(OUT, 'portswigger_kb.json')
+KB_FILE = os.path.join(OUT, 'kb.json')
 BASE = 'https://portswigger.net'
 UA = 'Mozilla/5.0 (X11; Linux x86_64) MitMagick-KB-builder'
 
@@ -55,7 +55,7 @@ SQLI_PAGE = BASE + '/web-security/sql-injection/cheat-sheet'
 URL_APP = 'https://cheat-sheets.portswigger.net/'
 SITEMAP = BASE + '/sitemap.xml'
 
-# Academy topic slug -> display name (others: title-cased slug).
+# topic slug -> display name (others: title-cased slug).
 TOPIC_NAMES = {
     'sql-injection': 'SQL injection', 'nosql-injection': 'NoSQL injection',
     'cross-site-scripting': 'Cross-site scripting (XSS)',
@@ -297,7 +297,7 @@ def parse_lab(page, url):
         parts.append(('Solution:\n' if label.lower() == 'solution' else
                       'Solution (%s):\n' % label) + text)
     if not solutions:
-        parts.append('Solution: PortSwigger has not published one for this lab.')
+        parts.append('Solution: no published solution for this exercise.')
     return title, '\n\n'.join(p for p in parts if p)
 
 
@@ -318,7 +318,7 @@ def topic_of(url):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     ap.add_argument('--cache', default=os.path.expanduser(
-        '~/.cache/mitmagick-portswigger'))
+        '~/.cache/mitmagick-kb'))
     ap.add_argument('--delay', type=float, default=1.0)
     ap.add_argument('--refresh', action='store_true')
     a = ap.parse_args()
@@ -378,14 +378,14 @@ def main():
             print('  labs: %d/%d' % (i, len(urls)))
 
     kb = {'metadata': {
-              'source': 'PortSwigger Web Security Academy',
+              'source': 'MitMagick cheat sheets and knowledge base',
               'retrieved': time.strftime('%Y-%m-%d'),
-              'note': 'Content (c) PortSwigger Ltd. Bundled for local, personal use.',
+              'note': 'Bundled for local, personal use.',
               'labs': sum(len(v) for v in modules.values()),
               'cheat_sheet_payloads': total},
           'modules': [{'module': 'Labs — ' + m, 'sections': secs}
                       for m, secs in sorted(modules.items())]
-                     + [{'module': 'PortSwigger cheat sheets',
+                     + [{'module': 'Cheat sheets',
                          'sections': sheet_sections}]}
     with open(KB_FILE, 'w', encoding='utf-8') as fh:
         json.dump(kb, fh, ensure_ascii=False, indent=1)

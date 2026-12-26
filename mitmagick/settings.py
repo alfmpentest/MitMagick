@@ -171,17 +171,17 @@ DEFAULT_SETTINGS = {
     # Proxy/Fuzzer/Repeater.
     'crlf_body':         False,
     # ── Servitor (OAST) — see mitmagick/oast.py ──
-    'collab_mode':          'local',   # 'local' (listeners here) | 'vps' (poll remote)
-    'collab_bind_ip':       '',        # '' = auto-detect this machine's LAN IP
-    'collab_http_port':     8000,      # HTTP capture listener
-    'collab_https_port':    8443,      # HTTPS capture listener (proxy CA cert)
-    'collab_dns_port':      53,        # DNS capture (needs privilege; raise for labs)
-    'collab_dns_enabled':   True,
-    'collab_https_enabled': True,
-    'collab_domains':       [],        # base domains / ip:port bases payloads build on
-    'collab_active_domain': '',        # selected base ('' = first, or auto ip:port)
-    'collab_vps_url':       '',        # http(s)://host[:port] of your own VPS collab server
-    'collab_vps_token':     '',        # shared secret for polling the VPS (also gates it)
+    'servitor_mode':          'local',   # 'local' (listeners here) | 'vps' (poll remote)
+    'servitor_bind_ip':       '',        # '' = auto-detect this machine's LAN IP
+    'servitor_http_port':     8000,      # HTTP capture listener
+    'servitor_https_port':    8443,      # HTTPS capture listener (proxy CA cert)
+    'servitor_dns_port':      53,        # DNS capture (needs privilege; raise for labs)
+    'servitor_dns_enabled':   True,
+    'servitor_https_enabled': True,
+    'servitor_domains':       [],        # base domains / ip:port bases payloads build on
+    'servitor_active_domain': '',        # selected base ('' = first, or auto ip:port)
+    'servitor_vps_url':       '',        # http(s)://host[:port] of your own VPS servitor server
+    'servitor_vps_token':     '',        # shared secret for polling the VPS (also gates it)
 }
 
 # Keys of the removed API-token Claude backend. (The Claude backend is back as a
