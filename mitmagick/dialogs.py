@@ -46,7 +46,7 @@ def _csrf_arg(enabled):
 # ─────────────────────────────────────────────
 # Settings dialog
 # ─────────────────────────────────────────────
-APP_VERSION = '1.1.6'    # shown in Settings ▸ About next to the name
+APP_VERSION = '1.1.7'    # shown in Settings ▸ About next to the name
 
 # Settings ▸ Change log: (version, one line per new feature / fix) for every
 # published version. Add the new version's lines here when publishing it; the
@@ -101,6 +101,12 @@ CHANGELOG = (
         'OAST Collaborator feature renamed to Servitor everywhere, including '
         'the fuzzer token (§COLLAB§ → §SERV§); saved settings are migrated '
         'automatically',
+    )),
+    ('1.1.7', (
+        'Restored the sample media fixtures and their generator so the media '
+        'test suite no longer fails with FileNotFoundError',
+        'Stopped the broad media/ gitignore rule from excluding the committed '
+        'test fixtures',
     )),
 )
 
