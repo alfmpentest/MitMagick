@@ -55,8 +55,10 @@ reports/
 *.log
 logs/
 *.json
-# …but keep the bundled tips data (needed at runtime, hit by *.json above)
+# …but keep the bundled data files (needed at runtime, hit by *.json above)
 !mitmagick_tips.json
+!mitmagick_surface_data.json
+!mitmagick/wordlists/attacks/index.json
 
 # Local runtime state the app writes under ~/.mitmagick (ignored here in case
 # it's ever run from the repo): the SQLite history DB, UI geometry/settings,

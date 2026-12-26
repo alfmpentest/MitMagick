@@ -75,6 +75,12 @@ class _Echo:
 @unittest.skipIf(_root is None, 'no display for Tk')
 class Base(unittest.TestCase):
     def setUp(self):
+        # These tests assert the byte-faithful default; pin the 'Send body as
+        # CRLF' toggle OFF so a machine that persisted it ON (settings.json)
+        # can't promote lone LFs in a binary body and corrupt the round-trip.
+        _crlf = mock.patch.object(R, 'crlf_body_enabled', lambda: False)
+        _crlf.start()
+        self.addCleanup(_crlf.stop)
         _Echo.start()
         self.frame = tk.Frame(_root)
         self.panel = R.ProxyPanel(self.frame, controller=R.InterceptProxy(port=0))

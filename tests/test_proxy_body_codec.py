@@ -145,6 +145,14 @@ class InterceptForwardE2E(unittest.TestCase):
         cls.up.shutdown()
         cls.up.server_close()
 
+    def setUp(self):
+        # Byte-exact forwarding is the default; pin the 'Send body as CRLF'
+        # toggle OFF so a machine that persisted it ON (settings.json) can't
+        # promote lone LFs (incl. bytes inside a gzip stream) on the wire.
+        _crlf = unittest.mock.patch.object(R, 'crlf_body_enabled', lambda: False)
+        _crlf.start()
+        self.addCleanup(_crlf.stop)
+
     @classmethod
     def _on_show(cls, flow):
         """Stand-in for ProxyPanel: what the boxes would show, handed back."""

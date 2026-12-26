@@ -98,14 +98,14 @@ class InstallRename(unittest.TestCase):
 
     def test_pure_rename_no_migration_or_cleanup(self):
         """The installer only installs: no move of an old dir, and nothing
-        outside ~/.mitmagick gets deleted except the package it reinstalls — and
-        an empty/broken websocat download it just wrote itself."""
+        outside ~/.mitmagick (INSTALL_DIR) gets deleted except the Firefox
+        policy key and an empty/broken websocat download it just wrote itself."""
         self.assertNotRegex(self.src, r"(?m)^\s*mv\b")
         for line in self.src.splitlines():
             code = line.split('#', 1)[0]
             for target in re.findall(r'rm -[rf]+ ("[^"]*"|\S+)', code):
                 self.assertRegex(target,
-                                 r'INSTALL_DIR/mitmagick|MOZ_KEY'
+                                 r'INSTALL_DIR/|MOZ_KEY'
                                  r'|^/usr/local/bin/websocat$',
                                  'unexpected removal: ' + line)
 
