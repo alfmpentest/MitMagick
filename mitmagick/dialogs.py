@@ -46,7 +46,7 @@ def _csrf_arg(enabled):
 # ─────────────────────────────────────────────
 # Settings dialog
 # ─────────────────────────────────────────────
-APP_VERSION = '1.1.7'    # shown in Settings ▸ About next to the name
+APP_VERSION = '1.1.8'    # shown in Settings ▸ About next to the name
 
 # Settings ▸ Change log: (version, one line per new feature / fix) for every
 # published version. Add the new version's lines here when publishing it; the
@@ -107,6 +107,14 @@ CHANGELOG = (
         'test suite no longer fails with FileNotFoundError',
         'Stopped the broad media/ gitignore rule from excluding the committed '
         'test fixtures',
+    )),
+    ('1.1.8', (
+        'The Wizard now loads its MitMagick operating manual as the leading '
+        'system message on every AI backend and grounds answers in MitMagick\'s '
+        'own Examples and cheat sheets, so its guidance maps onto real tools',
+        'The install list rates a Mixture-of-Experts model too big to hold '
+        'whole as runnable on the Strata engine (◔), streaming its idle experts '
+        'off the SSD, instead of marking it too big to load',
     )),
 )
 
@@ -911,8 +919,10 @@ class AISettingsDialog(_SettingsPopup):
                        'Detected GPU (VRAM) and system RAM. Whether a model runs is '
                        'about memory, not speed: in the Install list ✓ = fits in '
                        'the GPU (fast), ◐ = fits in GPU + RAM (part runs on the '
-                       'CPU, slower), ✗ = too big for this machine. Sizes are '
-                       'estimates at the chosen Quant.')
+                       'CPU, slower), ✗ = too big for this machine. On the Strata '
+                       'engine, ◔ = a Mixture-of-Experts model too big to hold '
+                       'whole, but run by streaming its idle experts off the SSD '
+                       '(slower still). Sizes are estimates at the chosen Quant.')
 
         # ── Line 5 (Ollama only) — sampling sliders, side by side: temperature,
         #    top_p and the context window (num_ctx), each with its value. ──
@@ -1222,7 +1232,7 @@ class AISettingsDialog(_SettingsPopup):
         self._detect_hardware()
         opts, divs = gguf_catalog_sections(
             load_gguf_catalog(), self._rating_quant(), HW_INFO[0],
-            load_gguf_abliterated())
+            load_gguf_abliterated(), engine_key(self._engine_var.get()))
         # Keep the picked model across a refill (its row's size/mark change
         # with the quant or hardware); start on Qwen4-35B-A3B otherwise.
         cur = gguf_label_name(self._install_var.get())

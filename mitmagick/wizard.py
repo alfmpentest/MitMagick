@@ -898,6 +898,10 @@ class WizardAssistantDialog(tk.Toplevel):
         # question are folded into the chat context). Display-only browsing was replaced by the
         # Test Scheduler; the AI grounding stays.
         self.kb = getattr(ai, 'kb', None)
+        # MitMagick's own Examples + Cheat sheets, and the Wizard model file
+        # (persona + operating manual) applied as the leading system message.
+        self.tips_kb = getattr(ai, 'tips_kb', None)
+        self.system_prompt = wizard_system_prompt()
         # Per-node test schedule (app-owned so it survives re-opening the popup).
         self.schedule = schedule if schedule is not None else {}
         self._sched_node = None         # the node_id currently shown
@@ -1820,6 +1824,13 @@ class WizardAssistantDialog(tk.Toplevel):
                  "\n\n" + idx)
         if hits:
             block += "\n\nNOTES FOR THIS QUESTION:\n\n" + hits
+        tips_kb = getattr(self, 'tips_kb', None)
+        tips = tips_kb.relevant(query) if (
+            query and tips_kb and tips_kb.available()) else ''
+        if tips:
+            block += ("\n\nHOW IT IS DONE IN MITMAGICK (worked examples and "
+                      "cheat sheets — translate every step into the matching "
+                      "MitMagick tool, never an external command):\n\n" + tips)
         return [
             {'role': 'user', 'content': block},
             {'role': 'assistant', 'content':
@@ -1869,7 +1880,9 @@ class WizardAssistantDialog(tk.Toplevel):
             self._q.put(('tok', chunk))
         query = next((m.get('content', '') for m in reversed(history)
                       if m.get('role') == 'user'), '')
-        messages = self._context_messages(query) + history
+        sys_msgs = ([{'role': 'system', 'content': self.system_prompt}]
+                    if self.system_prompt else [])
+        messages = sys_msgs + self._context_messages(query) + history
         full = self.ai.chat_stream(
             messages, model=self.model, on_token=on_token,
             is_cancelled=lambda: self._stream_cancel)
