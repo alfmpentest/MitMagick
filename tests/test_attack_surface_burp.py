@@ -1,5 +1,5 @@
-"""Possible Attack Surface — gaps found against Burp Scanner's issue list
-(portswigger.net/kb/issues) and Burp extension sources. Batch 1: DOM-based
+"""Possible Attack Surface — gaps found against a web vulnerability scanner's
+issue list and scanner-extension sources. Batch 1: DOM-based
 sink families, SQL / base64 / serialized values, cookie extras, login by
 fields, Struts tokens, React Server Components."""
 import base64
@@ -146,7 +146,7 @@ class BurpCoverage(unittest.TestCase):
     def test_hover_names_the_burp_issue(self):
         f = [x for x in R.attack_surface(_node('https://a.test/x?q=SELECT%20a%20FROM%20b'))
              if x['rule'] == 'req.sqlvalue'][0]
-        self.assertIn('Burp: SQL statement in request parameter', R.surface_detail(f))
+        self.assertIn('Scanner issues: SQL statement in request parameter', R.surface_detail(f))
 
 
 class ResponseGaps(unittest.TestCase):

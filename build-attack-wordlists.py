@@ -20,14 +20,14 @@ Every type must map to a REAL upstream list.  Technique-/logic-/gadget-based
 classes with no genuine payload wordlist (CSRF, clickjacking, CORS, IDOR,
 business logic, mass assignment, race conditions, request smuggling,
 deserialization, prototype pollution, WebSockets) are left out — covered
-in Tips, not with a fabricated list.  SSRF is in, from PortSwigger's URL
+in Tips, not with a fabricated list.  SSRF is in, from the URL
 validation bypass cheat sheet.
 
-PortSwigger's cheat sheets (``PS-``: XSS, SQL injection, URL validation bypass)
-come from the repo itself — ``portswigger/cheat-sheets/``, built by
-``build-portswigger-data.py`` — so they are always active (override with the
-PORTSWIGGER env var).  After rebuilding them, refresh only their copies with
-``--portswigger`` (no clones needed).  ``wordlist_data.py`` can still gap-fill a
+The bundled cheat sheets (``PS-``: XSS, SQL injection, URL validation bypass)
+come from the repo itself — ``kb-source/cheat-sheets/``, built by
+``build-kb-data.py`` — so they are always active (override with the
+CHEATSHEETS env var).  After rebuilding them, refresh only their copies with
+``--cheatsheets`` (no clones needed).  ``wordlist_data.py`` can still gap-fill a
 type with a single ``MM-<type>.txt`` of curated payloads, but NONE is used at
 present (all included types are upstream-backed).
 
@@ -85,13 +85,13 @@ SECLISTS = os.environ.get('SECLISTS', '')
 FUZZDB = os.environ.get('FUZZDB', '')
 ASSETNOTE = os.environ.get('ASSETNOTE', '')
 VERAZUO = os.environ.get('VERAZUO', '')
-PORTSWIGGER = os.environ.get(
-    'PORTSWIGGER', os.path.join(ROOT, 'portswigger', 'cheat-sheets'))
+CHEATSHEETS = os.environ.get(
+    'CHEATSHEETS', os.path.join(ROOT, 'kb-source', 'cheat-sheets'))
 
 # tag -> clone/download path.  Required: PATT, SL.  Optional: FDB, AN, VZ (unset
 # -> their globs match nothing, so the build still succeeds without them).
 REPOS = {'PATT': PATT, 'SL': SECLISTS, 'FDB': FUZZDB, 'AN': ASSETNOTE,
-         'VZ': VERAZUO, 'PS': PORTSWIGGER}
+         'VZ': VERAZUO, 'PS': CHEATSHEETS}
 REQUIRED_TAGS = ('PATT', 'SL')
 OPTIONAL_TAGS = ('FDB', 'AN', 'VZ', 'PS')
 # tag -> (env var name, bundled LICENSE filename, upstream LICENSE candidates)
@@ -106,9 +106,9 @@ SOURCE_META = {
            ('LICENSE', 'LICENSE.md', 'LICENSE.txt')),
     'VZ': ('VERAZUO', 'LICENSE-jailbreak_llms',
            ('LICENSE', 'LICENSE.md', 'LICENSE.txt')),
-    # PortSwigger publishes no licence file for its cheat sheets: content
-    # (c) PortSwigger Ltd, bundled for local, personal use.
-    'PS': ('PORTSWIGGER', 'LICENSE-PortSwigger', ()),
+    # No upstream licence file for the bundled cheat sheets: for local,
+    # personal use.
+    'PS': ('CHEATSHEETS', 'LICENSE-cheatsheets', ()),
 }
 
 
@@ -492,12 +492,12 @@ def reindex():
              sum(len(c['types']) for c in manifest['classes']), OUT))
 
 
-def refresh_portswigger():
+def refresh_cheatsheets():
     """Replace only the PS- copies in every type that lists a PS source (from
-    portswigger/cheat-sheets/), then reindex — no upstream clones needed."""
-    if not os.path.isdir(PORTSWIGGER):
-        sys.exit('PORTSWIGGER is not a directory: %s (run '
-                 'build-portswigger-data.py first)' % PORTSWIGGER)
+    kb-source/cheat-sheets/), then reindex — no upstream clones needed."""
+    if not os.path.isdir(CHEATSHEETS):
+        sys.exit('CHEATSHEETS is not a directory: %s (run '
+                 'build-kb-data.py first)' % CHEATSHEETS)
     n = 0
     for cls_name, types in UPSTREAM:
         for type_name, sources in types:
@@ -510,7 +510,7 @@ def refresh_portswigger():
                 if old.startswith('PS-'):
                     os.remove(os.path.join(dst, old))
             n += collect_upstream(dst, ps)[0]
-    print('Copied %d PortSwigger lists' % n)
+    print('Copied %d cheat-sheet lists' % n)
     reindex()
 
 
@@ -650,11 +650,10 @@ def _write_readme(readme, total_files, total_bytes):
                '- **jailbreak_llms** (`VZ-`) — '
                'https://github.com/verazuo/jailbreak_llms '
                '(in-the-wild jailbreak prompts, in Web LLM)\n'
-               '- **PortSwigger cheat sheets** (`PS-`) — XSS, SQL injection and '
+               '- **Cheat sheets** (`PS-`) — XSS, SQL injection and '
                'URL validation bypass (SSRF / CORS / open redirect) payloads, '
-               'built by `build-portswigger-data.py` into '
-               '`portswigger/cheat-sheets/` (content (c) PortSwigger Ltd, '
-               'for local, personal use)\n')
+               'built by `build-kb-data.py` into '
+               '`kb-source/cheat-sheets/` (for local, personal use)\n')
     out.append('Rebuild with `build-attack-wordlists.py` (see its docstring). '
                'Every type maps to a real upstream list; types with no genuine '
                'payload wordlist are left out (covered in Tips), not fabricated. '
@@ -688,7 +687,7 @@ def _write_readme(readme, total_files, total_bytes):
 if __name__ == '__main__':
     if '--reindex' in sys.argv[1:]:
         reindex()
-    elif '--portswigger' in sys.argv[1:]:
-        refresh_portswigger()
+    elif '--cheatsheets' in sys.argv[1:]:
+        refresh_cheatsheets()
     else:
         main()

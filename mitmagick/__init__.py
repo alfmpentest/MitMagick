@@ -49,6 +49,7 @@ _MODULES = [
     'hscroll',      # stable horizontal scrolling of text boxes (pure; the splash loads it too)
     'widgets',      # Chicago-95 widgets + popup-geometry persistence
     'progresspopup',  # reusable import/export progress popup (splash-styled)
+    'concepts',     # web-security concept definitions for the Wizard's knowledge base (data)
     'aiclient',     # AI client — KnowledgeBase + the Ollama wrapper
     'fingerprint',  # technology fingerprinting (corpus + probes)
     'scan',         # the crawler/scanner + scan modes + API-endpoint discovery
@@ -67,7 +68,7 @@ _MODULES = [
     'inspector',    # inspector — request/response tooling entry points
     'proxy',        # intercepting HTTP/HTTPS proxy + proxy panels
     'oast',         # Servitor (OAST) — DNS/HTTP/HTTPS capture + popup
-    'tips',         # Tips popup — bundled Web Security Academy learning paths
+    'tips',         # Tips popup — bundled web-security learning paths
     'wizard',       # Merlin animated assistant + animator/memory
     'gui',          # declarative (matrix-driven) widget construction
     'app',          # the app master class + run loop

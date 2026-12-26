@@ -1,5 +1,5 @@
 """Header-size columns (Req. Hdr / Resp. Hdr) in the Fuzzer, Proxy History and
-Collaborator tables; the Node Inspector overview has no 'Sizes' line."""
+Servitor tables; the Node Inspector overview has no 'Sizes' line."""
 import unittest
 
 from _bootstrap import mitmagick as R
@@ -13,11 +13,11 @@ def _hdr_cols(cols):
 
 
 class ColumnsExist(unittest.TestCase):
-    def test_history_and_collaborator_have_header_size_columns(self):
+    def test_history_and_servitor_have_header_size_columns(self):
         # These _COLS are class attributes, so no display is needed.
         self.assertEqual(_hdr_cols(R.ProxyHistoryDialog._COLS),
                          ['req_hdr', 'resp_hdr'])
-        self.assertEqual(_hdr_cols(R.CollaboratorDialog._COLS),
+        self.assertEqual(_hdr_cols(R.ServitorDialog._COLS),
                          ['req_hdr', 'resp_hdr'])
 
     def test_http_msg_sizes_splits_header_and_body(self):

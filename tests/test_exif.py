@@ -6,8 +6,8 @@ binary and no Pillow (the 'still a valid image' and cross-read checks use Pillow
 when it happens to be installed).
 
 The headline case is the polyglot: a real image whose Comment metadata carries a
-PHP payload, saved under any extension — the Web Security Academy file-upload
-lab. We assert the payload bytes survive AND the container stays parseable."""
+PHP payload, saved under any extension — the classic file-upload
+case. We assert the payload bytes survive AND the container stays parseable."""
 import io
 import unittest
 

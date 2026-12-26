@@ -465,9 +465,9 @@ class TestInspectorSetShellInTools(unittest.TestCase):
 
 
 @unittest.skipIf(_root is None, 'no display')
-class TestCollaboratorClearLast(unittest.TestCase):
+class TestServitorClearLast(unittest.TestCase):
     def test_clear_interactions_sorts_in(self):
-        dlg = R.CollaboratorDialog.__new__(R.CollaboratorDialog)
+        dlg = R.ServitorDialog.__new__(R.ServitorDialog)
 
         class _Srv:
             running = False

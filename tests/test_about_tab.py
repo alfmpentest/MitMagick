@@ -112,7 +112,10 @@ class AboutTabTest(unittest.TestCase):
             self.assertIsInstance(w, (tk.Label, tk.Frame),
                                   type(w).__name__)
         texts = self.texts()
-        self.assertEqual(len(texts), 4 + len(TOOLS), texts)
+        # 4 header texts + the tool bullets + one attribution line.
+        self.assertEqual(len(texts), 5 + len(TOOLS), texts)
+        self.assertIn('Tips, Cheat Sheets and Examples from BurpSuite Academy',
+                      texts)
         self.assertEqual(sorted(texts[:4]),
                          sorted(['MITMAGICK', VERSION,
                                  'AI-powered MitM proxy tool.',

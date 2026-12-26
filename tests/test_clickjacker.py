@@ -220,7 +220,7 @@ class DialogGeometryAndOutput(unittest.TestCase):
             self.assertIn(tok, labels)
         # None selected → no sandbox attribute (matches the base template).
         self.assertNotIn('sandbox=', self.dlg._result_html())
-        # allow-forms → the Web Security Academy frame-buster-bypass form.
+        # allow-forms → the frame-buster-bypass form.
         self.dlg._sandbox['allow-forms'].set(True)
         self.assertIn('sandbox="allow-forms"', self.dlg._result_html())
         # Several tokens are emitted space-separated in canonical order.

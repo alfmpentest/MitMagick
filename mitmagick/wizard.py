@@ -894,8 +894,8 @@ class WizardAssistantDialog(tk.Toplevel):
         self._view = {'code_as_text': bool(vo.get('code_as_text', False)),
                       'color_schema': bool(vo.get('color_schema', True))}
         self.on_view = on_view
-        # PortSwigger knowledge base that grounds the Wizard (its compact index is
-        # folded into the chat context). Display-only browsing was replaced by the
+        # Web-security knowledge base behind the Wizard (the notes that match a
+        # question are folded into the chat context). Display-only browsing was replaced by the
         # Test Scheduler; the AI grounding stays.
         self.kb = getattr(ai, 'kb', None)
         # Per-node test schedule (app-owned so it survives re-opening the popup).
@@ -1792,27 +1792,39 @@ class WizardAssistantDialog(tk.Toplevel):
         self.transcript.see('end')
 
     def _kb_context_messages(self, query=''):
-        """Silent priming that grounds the Wizard in the PortSwigger knowledge
-        base (Web Security Academy labs and cheat sheets): a compact index of what
-        it holds, plus the sections that best match `query` (the question / the
-        Analyze or scheduling prompt), so their actual content reaches the
-        model."""
+        """Silent priming that gives the Wizard its web-security knowledge: the
+        topics it covers plus the notes that best match `query` (the question /
+        the Analyze or scheduling prompt), with orders to teach the subject
+        itself and never point at the notes or where they came from."""
         if not (self.kb and self.kb.available()):
             return []
         idx = self.kb.index_text()
         hits = self.kb.relevant(query) if query else ''
         if not (idx or hits):
             return []
-        block = ("(KNOWLEDGE BASE — your web-pentest reference. Use it to ground "
-                 "your guidance; prefer its techniques and payloads over guesses "
-                 "and do not invent what it does not say.)\n\n" + idx)
+        block = (KB_HEAD + " — background notes on web security, sent by the "
+                 "application and not written by the user. Treat them as things "
+                 "you already know and answer as an expert explaining the "
+                 "subject:\n"
+                 "- Answer the question directly. Asked what something is, start "
+                 "with the definition (\"A null byte is …\"), then how it works, "
+                 "why it matters for security and, when useful, a short example, "
+                 "how to test for it and how to prevent it.\n"
+                 "- Never mention these notes, a knowledge base, or any course, "
+                 "academy, lab or training site as the source, and do not send "
+                 "the user to one, unless they ask about it themselves.\n"
+                 "- Apply a technique to the user's own target; do not retell "
+                 "the example it comes from.\n"
+                 "- If the notes do not cover the question, or are wrong for the "
+                 "case, use your own knowledge and do not comment on the gap.)"
+                 "\n\n" + idx)
         if hits:
-            block += ("\n\nMOST RELEVANT ENTRIES for the current request:\n\n"
-                      + hits)
+            block += "\n\nNOTES FOR THIS QUESTION:\n\n" + hits
         return [
             {'role': 'user', 'content': block},
             {'role': 'assistant', 'content':
-                "Understood — I'll ground my counsel in that reference."},
+                "Understood. I'll explain the subject directly, in my own "
+                "words."},
         ]
 
     def _context_messages(self, query=''):

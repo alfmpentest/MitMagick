@@ -23,6 +23,15 @@ class helper:
                 merged.update(saved)
                 for k in RETIRED_SETTINGS:
                     merged.pop(k, None)
+                # The Servitor (OAST) settings were renamed collab_* ->
+                # servitor_*. Carry a saved config over to the new keys and
+                # drop the stale ones, so an upgrade keeps the user's server,
+                # ports and domains.
+                for k in [k for k in merged if k.startswith('collab_')]:
+                    new = 'servitor_' + k[len('collab_'):]
+                    if new not in saved:
+                        merged[new] = merged[k]
+                    merged.pop(k, None)
                 # The custom 'wizard-ai' Ollama model was removed — a saved copy
                 # of that name no longer refers to anything, so clear it (the
                 # Wizard persona now applies to any standard model).
@@ -2961,7 +2970,7 @@ class _CodecDialog(tk.Toplevel):
 
 
 def _open_app_tool(opener):
-    """Open a single-instance app-level tool window (Collaborator / Tips) from an
+    """Open a single-instance app-level tool window (Servitor / Tips) from an
     Options ▾ menu — parented on the main window and handed the live app."""
     app = globals().get('_LIVE_APP')
     parent = getattr(app, 'root', None)
@@ -2990,8 +2999,8 @@ def _open_manage_ai():
 
 
 def guidance_rows():
-    """The 'Guidance' section every Options ▾ carries: **Tips** (the offline Web
-    Security Academy reader) and the **AI-Helper** sub-section, whose rows are
+    """The 'Guidance' section every Options ▾ carries: **Tips** (the offline
+    reader over the bundled web-security material) and the **AI-Helper** sub-section, whose rows are
     **Manage AI** (the AI backend settings) and **Wizard** (the animated Wizard
     assistant). standard_menu_order sorts it into its alphabetical place ('G')
     like every other section."""
@@ -3081,7 +3090,7 @@ def send_tools_rows():
 
 def tools_rows(widgets, popup_parent, extra=()):
     """The Tools section every Options ▾ carries: Encoder, Decoder, Signer, Cracker,
-    Encrypter, CSRFer and Collaborator, each opened on the current text selection of `widgets` (a list,
+    Encrypter, CSRFer and Servitor, each opened on the current text selection of `widgets` (a list,
     or a callable returning one; [] when the menu has no text box), then the
     Send-to tools (Repeater, Fuzzer, …, Sheller) as empty standalone windows
     (see `send_tools_rows`). `extra` rows (`(label, command)`), when given, are
@@ -3099,7 +3108,7 @@ def tools_rows(widgets, popup_parent, extra=()):
         ('Encrypter',
          lambda: _EncryptDialog(popup_parent, _menu_selection(widgets))),
         ('CSRFer', lambda: _CSRFDialog(popup_parent)),
-        ('Servitor', lambda: _open_app_tool(open_collaborator)),
+        ('Servitor', lambda: _open_app_tool(open_servitor)),
     ] + send_tools_rows() + list(extra)
 
 

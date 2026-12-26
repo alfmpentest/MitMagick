@@ -5,7 +5,7 @@
 # auth_requests_kwargs, body_from_text, csrf_body_has_token, csrf_refresh_body,
 # helper, urlparse, …) are already defined. NOT meant to import standalone.
 #
-# The race-condition send ENGINE — a full-match port of Burp/Turbo Intruder's
+# The race-condition send ENGINE — a full implementation of the known
 # parallel-send techniques, so MitMagick can trigger limit-overrun and
 # multi-endpoint race conditions. The Fuzzer UI (frontend) builds the finished
 # list of raw requests and calls send_parallel(); everything here is transport.
@@ -17,7 +17,7 @@
 #                      every request except its final byte, wait until all are
 #                      primed, then release every final byte back-to-back so the
 #                      server completes the requests near-simultaneously.
-#   • 'singlepacket' — HTTP/2 single-packet attack (the real Turbo Intruder
+#   • 'singlepacket' — HTTP/2 single-packet attack (the published
 #                      technique). Over ONE TLS socket (ALPN 'h2'), send every
 #                      stream's HEADERS (and body-minus-final-frame), then write
 #                      all the END_STREAM frames concatenated into ONE sendall()
@@ -469,7 +469,7 @@ def _race_lastbyte(prepared, timeout, auth, note=''):
 
 # ── mode 3: singlepacket (HTTP/2 single-packet attack) ───────────────────────
 def _race_singlepacket(prepared, timeout, auth):
-    """The real Turbo Intruder technique. Over one TLS socket (ALPN 'h2'):
+    """The HTTP/2 single-packet technique. Over one TLS socket (ALPN 'h2'):
       1. send every stream's HEADERS (end_stream=False), flushed to prime;
       2. for a request with a body, send all but its last byte as DATA;
       3. send every stream's FINAL frame (empty END_STREAM DATA, or the last

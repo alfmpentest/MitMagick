@@ -48,7 +48,7 @@ class TestTipsData(unittest.TestCase):
         cats = self.data['categories']
         lp = _learning_paths(self.data)
         self.assertEqual(len(lp['categories']), 30)
-        self.assertEqual(len(R.tips_pages(lp)), 1027)
+        self.assertEqual(len(R.tips_pages(lp)), 1025)
         self.assertEqual(cats[0]['title'], CHEAT_CAT)    # cheat sheets pinned first
         for cat in cats:
             self.assertTrue(cat['title'] and cat['subcategories'])
@@ -151,15 +151,19 @@ class TestTipsStructureKept(unittest.TestCase):
     SECTIONS = [10, 7, 8, 6, 10, 10, 9, 5, 4, 7, 11, 13, 12, 7, 18, 10, 17,
                 11, 12, 3, 2, 2, 3, 2, 2, 3, 18, 4, 2, 4]
     PAGES = [32, 16, 43, 18, 56, 14, 24, 18, 8, 20, 24, 29, 25, 37, 36, 23, 35,
-             185, 82, 29, 15, 20, 25, 22, 12, 20, 87, 31, 16, 25]
+             185, 82, 29, 15, 20, 25, 22, 12, 20, 87, 31, 16, 23]
     # 2026-11-23: 13 topics added as new learning-path categories (XSS through
     # Essential skills), each with scraped theory pages + appended lab Examples.
     # The hash covers the THEORY structure only (Example blocks excluded by
     # _tips_shape), so it stays stable as more examples are added.
     # Hash of the theory block-kind shape with categories sorted by title, so it
     # is independent of the categories' display order.
-    BLOCK_KINDS_SHA256 = ('ab8424cf492a9adcb4f496003cbd9939'
-                          '2d63ff571cf1f6b838fd119d0d898235')
+    # 2026-12-24: Burp/PortSwigger/Academy brand mentions stripped from the
+    # data (mapped to MitMagick equivalents); this removed 74 narration/credit
+    # paragraphs and 2 headings (no code/list/table content), dropping two
+    # Academy-platform pages from Essential skills (25 → 23 pages).
+    BLOCK_KINDS_SHA256 = ('82f9e10d376a08dbeef0c9e2bc6574d4'
+                          '142ad3db6d43db210a8cfd3d8c137922')
 
     @classmethod
     def setUpClass(cls):
@@ -267,7 +271,7 @@ class TestTipsMitMagickOnly(unittest.TestCase):
         'Send to Fuzzer': 'Send to Fuzzer',
         'Send to Deobfuscator': 'Send to Deobfuscator',
         'New payload': 'New payload',
-        '§COLLAB§': 'Insert §COLLAB§',
+        '§SERV§': 'Insert §SERV§',
         'Load Wordlist': 'Load Wordlist',
         'Pretty-print bodies': 'Pretty-print bodies',
         'Open Browser': 'Open Browser',
@@ -280,7 +284,7 @@ class TestTipsMitMagickOnly(unittest.TestCase):
         'URL ~': 'URL ~',
         'Scan Settings': 'Scan Settings',
         'Analyze Node': 'Analyze Node',
-        'Collaborator': 'Collaborator',
+        'Servitor': 'Servitor',
         'Save in Site Structure': 'Save in Site Structure',
         'Thread pool': 'Thread pool',
         'Last-byte sync': 'Last-byte sync',

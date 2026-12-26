@@ -92,8 +92,8 @@ class SearchInEveryWindow(unittest.TestCase):
         self._check(d, d._history_options())
         self.assertIn('Search all', _labels(d._history_options(False)))
 
-    def test_collaborator(self):
-        d = R.CollaboratorDialog(_root)
+    def test_servitor(self):
+        d = R.ServitorDialog(_root)
         self.addCleanup(d.destroy)
         self._check(d, d._opt_btn._sm_items())
 

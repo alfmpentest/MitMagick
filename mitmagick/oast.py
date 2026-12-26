@@ -14,8 +14,8 @@
 #   • vps — the same listeners run on the user's own public box; the popup polls
 #     it over an authenticated HTTP endpoint and shows the interactions locally.
 # Minted payload hosts carry a unique token so an interaction correlates back to
-# the request that caused it (see collab_register / collab_correlate), which is
-# what the Fuzzer's §COLLAB§ marker uses.
+# the request that caused it (see servitor_register / servitor_correlate), which is
+# what the Fuzzer's §SERV§ marker uses.
 
 import socket
 import ssl
@@ -31,20 +31,20 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 # ─────────────────────────────────────────────
 # Tokens, addressing
 # ─────────────────────────────────────────────
-_COLLAB_ALNUM = 'abcdefghijklmnopqrstuvwxyz0123456789'
-_COLLAB_MAX = 2000              # interactions kept in the local store
-_COLLAB_REG_MAX = 4000          # correlation entries kept
+_SERVITOR_ALNUM = 'abcdefghijklmnopqrstuvwxyz0123456789'
+_SERVITOR_MAX = 2000              # interactions kept in the local store
+_SERVITOR_REG_MAX = 4000          # correlation entries kept
 
 
-def collab_mint_token(n=12):
+def servitor_mint_token(n=12):
     """A fresh unique token for a payload host. Starts with a letter (a valid DNS
     label) so `<token>.<domain>` resolves, then alphanumerics."""
     first = secrets.choice('abcdefghijklmnopqrstuvwxyz')
-    rest = ''.join(secrets.choice(_COLLAB_ALNUM) for _ in range(max(0, n - 1)))
+    rest = ''.join(secrets.choice(_SERVITOR_ALNUM) for _ in range(max(0, n - 1)))
     return first + rest
 
 
-def collab_lan_ip():
+def servitor_lan_ip():
     """This machine's primary LAN IP (the address a target on the same network
     reaches us on). Falls back to the hostname lookup, then loopback."""
     try:
@@ -74,7 +74,7 @@ def _looks_ip_port(base):
     return len(parts) == 4 and all(p.isdigit() for p in parts)
 
 
-def collab_host_for(base, token):
+def servitor_host_for(base, token):
     """Build the full payload host for `base` and `token`: `base/token` for an
     ip:port base (HTTP OOB), else the `token.domain` subdomain (DNS + HTTP)."""
     base = (base or '').strip().rstrip('/')
@@ -85,7 +85,7 @@ def collab_host_for(base, token):
     return '%s.%s' % (token, base)
 
 
-def collab_token_of(host):
+def servitor_token_of(host):
     """Recover the token embedded in a payload host: the FIRST path segment after
     the authority for an ip:port base (`ip:port/token/…`), else the first subdomain
     label (`token.domain`). Used to correlate an interaction to its payload."""
@@ -101,23 +101,23 @@ def collab_token_of(host):
 # ─────────────────────────────────────────────
 # Correlation registry — token → human label (e.g. which fuzzer request)
 # ─────────────────────────────────────────────
-_COLLAB_REGISTRY = {}
-_COLLAB_REG_LOCK = threading.Lock()
+_SERVITOR_REGISTRY = {}
+_SERVITOR_REG_LOCK = threading.Lock()
 
 
-def collab_register(token, label):
+def servitor_register(token, label):
     """Remember that payload `token` was handed to the request described by
     `label`, so an incoming interaction can name what triggered it."""
     if not token:
         return
-    with _COLLAB_REG_LOCK:
-        _COLLAB_REGISTRY[token] = label
-        if len(_COLLAB_REGISTRY) > _COLLAB_REG_MAX:      # drop oldest
-            for k in list(_COLLAB_REGISTRY)[:len(_COLLAB_REGISTRY) - _COLLAB_REG_MAX]:
-                _COLLAB_REGISTRY.pop(k, None)
+    with _SERVITOR_REG_LOCK:
+        _SERVITOR_REGISTRY[token] = label
+        if len(_SERVITOR_REGISTRY) > _SERVITOR_REG_MAX:      # drop oldest
+            for k in list(_SERVITOR_REGISTRY)[:len(_SERVITOR_REGISTRY) - _SERVITOR_REG_MAX]:
+                _SERVITOR_REGISTRY.pop(k, None)
 
 
-def collab_correlate(text):
+def servitor_correlate(text):
     """The label registered for the payload token inside `text` (a host, target or
     raw interaction), or '' when none — i.e. what request caused this interaction.
     Tries the extracted token first, then substring-scans registered tokens, so it
@@ -125,11 +125,11 @@ def collab_correlate(text):
     hay = (text or '').lower()
     if not hay:
         return ''
-    tok = collab_token_of(hay)
-    with _COLLAB_REG_LOCK:
-        if tok and tok in _COLLAB_REGISTRY:
-            return _COLLAB_REGISTRY[tok]
-        for k, v in _COLLAB_REGISTRY.items():            # token as a substring
+    tok = servitor_token_of(hay)
+    with _SERVITOR_REG_LOCK:
+        if tok and tok in _SERVITOR_REGISTRY:
+            return _SERVITOR_REGISTRY[tok]
+        for k, v in _SERVITOR_REGISTRY.items():            # token as a substring
             if k and k in hay:
                 return v
     return ''
@@ -235,14 +235,14 @@ class _DNSCapture(threading.Thread):
 # ─────────────────────────────────────────────
 # HTTP / HTTPS capture (also serves the VPS poll endpoint)
 # ─────────────────────────────────────────────
-_COLLAB_POLL_PATH = '/__collab_poll__'
+_SERVITOR_POLL_PATH = '/__servitor_poll__'
 
 
 class _CaptureHandler(BaseHTTPRequestHandler):
     """Logs every inbound HTTP(S) request to the store and replies 200. The
-    reserved path /__collab_poll__?token=… instead returns the store as JSON (the
+    reserved path /__servitor_poll__?token=… instead returns the store as JSON (the
     channel the local popup uses to read a VPS-hosted server). Silent logging."""
-    server_version = 'mitmagick-collab'
+    server_version = 'mitmagick-servitor'
     protocol_version = 'HTTP/1.1'
 
     def _poll_token(self):
@@ -269,7 +269,7 @@ class _CaptureHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def _handle(self):
-        if self.path.split('?', 1)[0] == _COLLAB_POLL_PATH:
+        if self.path.split('?', 1)[0] == _SERVITOR_POLL_PATH:
             try:
                 self._serve_poll()
             except Exception:
@@ -291,10 +291,10 @@ class _CaptureHandler(BaseHTTPRequestHandler):
         # page (status + headers + body) instead of the capture default. The hit
         # is logged either way, so the interactions table doubles as the access
         # log. Config is read live so popup edits apply without a restart.
-        collab = getattr(self.server, '_collab', None)
+        servitor = getattr(self.server, '_servitor', None)
         ex = None
         try:
-            ex = collab.exploit_config() if collab is not None else None
+            ex = servitor.exploit_config() if servitor is not None else None
         except Exception:
             dbg_exc('reading exploit config', cat='oast')
             ex = None
@@ -362,7 +362,7 @@ class _CaptureHandler(BaseHTTPRequestHandler):
 # ─────────────────────────────────────────────
 # Interaction store
 # ─────────────────────────────────────────────
-class CollabStore:
+class ServitorStore:
     """Thread-safe ring of captured interactions. Each is a dict: id, kind
     (dns/http/https), target (full host/name hit), remote (source IP), raw (the
     inbound request text), reply (what we answered), time (epoch)."""
@@ -379,8 +379,8 @@ class CollabStore:
                    'host': host or target, 'remote': remote, 'raw': raw,
                    'reply': reply, 'time': ts if ts is not None else time.time()}
             self._items.append(rec)
-            if len(self._items) > _COLLAB_MAX:
-                del self._items[:len(self._items) - _COLLAB_MAX]
+            if len(self._items) > _SERVITOR_MAX:
+                del self._items[:len(self._items) - _SERVITOR_MAX]
             return rec
 
     def snapshot(self):
@@ -399,14 +399,14 @@ class CollabStore:
 # ─────────────────────────────────────────────
 # The server — owns the store, the listeners (local) or the poller (vps)
 # ─────────────────────────────────────────────
-class CollabServer:
-    """Runs the collaborator. Config comes live from settings on each (re)start.
+class ServitorServer:
+    """Runs the Servitor. Config comes live from settings on each (re)start.
     `mint()` works whether or not listeners are running (minting is just string
     building); the listeners only capture. Local mode binds DNS/HTTP/HTTPS; VPS
     mode polls the user's remote server into the same store."""
 
     def __init__(self):
-        self.store = CollabStore()
+        self.store = ServitorStore()
         self._lock = threading.Lock()
         self._http = self._https = self._dns = None
         self._poller = None
@@ -441,17 +441,17 @@ class CollabServer:
             except (TypeError, ValueError):
                 return d
         return {
-            'mode': s.get('collab_mode', 'local') or 'local',
-            'bind_ip': (s.get('collab_bind_ip', '') or '').strip() or collab_lan_ip(),
-            'http_port': _int('collab_http_port', 8000),
-            'https_port': _int('collab_https_port', 8443),
-            'dns_port': _int('collab_dns_port', 53),
-            'dns_enabled': bool(s.get('collab_dns_enabled', True)),
-            'https_enabled': bool(s.get('collab_https_enabled', True)),
-            'domains': list(s.get('collab_domains', []) or []),
-            'active': (s.get('collab_active_domain', '') or '').strip(),
-            'vps_url': (s.get('collab_vps_url', '') or '').strip(),
-            'vps_token': (s.get('collab_vps_token', '') or '').strip(),
+            'mode': s.get('servitor_mode', 'local') or 'local',
+            'bind_ip': (s.get('servitor_bind_ip', '') or '').strip() or servitor_lan_ip(),
+            'http_port': _int('servitor_http_port', 8000),
+            'https_port': _int('servitor_https_port', 8443),
+            'dns_port': _int('servitor_dns_port', 53),
+            'dns_enabled': bool(s.get('servitor_dns_enabled', True)),
+            'https_enabled': bool(s.get('servitor_https_enabled', True)),
+            'domains': list(s.get('servitor_domains', []) or []),
+            'active': (s.get('servitor_active_domain', '') or '').strip(),
+            'vps_url': (s.get('servitor_vps_url', '') or '').strip(),
+            'vps_token': (s.get('servitor_vps_token', '') or '').strip(),
         }
 
     def exploit_config(self):
@@ -461,18 +461,18 @@ class CollabServer:
         without a restart. Interactions are still logged (the access log)."""
         s = self._settings()
         try:
-            status = int(s.get('collab_exploit_status', 200) or 200)
+            status = int(s.get('servitor_exploit_status', 200) or 200)
         except (TypeError, ValueError):
             status = 200
-        path = (s.get('collab_exploit_path', '') or '').strip()
+        path = (s.get('servitor_exploit_path', '') or '').strip()
         if path and not path.startswith('/'):
             path = '/' + path
         return {
-            'enabled': bool(s.get('collab_exploit_enabled', False)),
+            'enabled': bool(s.get('servitor_exploit_enabled', False)),
             'path': path,
             'status': status,
-            'headers': s.get('collab_exploit_headers', '') or '',
-            'body': s.get('collab_exploit_body', '') or '',
+            'headers': s.get('servitor_exploit_headers', '') or '',
+            'body': s.get('servitor_exploit_body', '') or '',
         }
 
     def active_base(self, cfg=None):
@@ -489,9 +489,9 @@ class CollabServer:
 
     def mint(self, base=None):
         """A fresh (token, payload_host). Does not require the server to be running."""
-        token = collab_mint_token()
+        token = servitor_mint_token()
         base = base if base is not None else self.active_base()
-        host = collab_host_for(base, token)
+        host = servitor_host_for(base, token)
         dbg_info('servitor payload minted', cat='oast', token=token)
         return token, host
 
@@ -514,7 +514,7 @@ class CollabServer:
     # ---- lifecycle ----
     def _record(self, kind, target, remote, raw='', reply='', host='', ts=None):
         dbg_info('servitor interaction captured', cat='oast', kind=kind,
-                 source=remote, token=collab_token_of(target or host or ''),
+                 source=remote, token=servitor_token_of(target or host or ''),
                  raw_len=len(raw or ''))
         self.store.add(kind, target, remote, raw=raw, reply=reply, host=host, ts=ts)
 
@@ -546,7 +546,7 @@ class CollabServer:
         httpd._on_hit = self._record
         httpd._store = self.store
         httpd._poll_token = cfg['vps_token']
-        httpd._collab = self
+        httpd._servitor = self
         httpd._is_tls = False
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         self._http = httpd
@@ -559,7 +559,7 @@ class CollabServer:
                     self._ca = ProxyCA()
                 if self._ca.available():
                     base = self.active_base(cfg)
-                    host = base.split(':', 1)[0].split('/', 1)[0] or 'collab.local'
+                    host = base.split(':', 1)[0].split('/', 1)[0] or 'servitor.local'
                     ctx = self._ca.context_for(host)
                     tlsd = ThreadingHTTPServer(('0.0.0.0', cfg['https_port']),
                                                _CaptureHandler)
@@ -567,7 +567,7 @@ class CollabServer:
                     tlsd._on_hit = self._record
                     tlsd._store = self.store
                     tlsd._poll_token = cfg['vps_token']
-                    tlsd._collab = self
+                    tlsd._servitor = self
                     tlsd._is_tls = True
                     threading.Thread(target=tlsd.serve_forever, daemon=True).start()
                     self._https = tlsd
@@ -593,7 +593,7 @@ class CollabServer:
                 dbg_warn('servitor DNS off: port needs privilege', cat='oast',
                          port=cfg['dns_port'])
                 self.notes.append('DNS off: port %d needs root (run with '
-                                  'privilege or set a high collab_dns_port).'
+                                  'privilege or set a high servitor_dns_port).'
                                   % cfg['dns_port'])
             except Exception as e:
                 dbg_exc('servitor DNS listener failed', cat='oast',
@@ -602,13 +602,13 @@ class CollabServer:
 
     def _start_poller(self, cfg):
         if not cfg['vps_url']:
-            raise RuntimeError('VPS mode needs collab_vps_url set.')
+            raise RuntimeError('VPS mode needs servitor_vps_url set.')
         stop = threading.Event()
         self._poll_stop = stop
 
         def loop():
             cursor = 0
-            base = cfg['vps_url'].rstrip('/') + _COLLAB_POLL_PATH
+            base = cfg['vps_url'].rstrip('/') + _SERVITOR_POLL_PATH
             while not stop.is_set():
                 try:
                     url = '%s?token=%s&since=%d' % (
@@ -662,21 +662,21 @@ class CollabServer:
         return self.running
 
 
-_COLLAB_SERVER = None
+_SERVITOR_SERVER = None
 
 
-def collab_server():
-    """The process-wide CollabServer singleton (lazily created)."""
-    global _COLLAB_SERVER
-    if _COLLAB_SERVER is None:
-        _COLLAB_SERVER = CollabServer()
-    return _COLLAB_SERVER
+def servitor_server():
+    """The process-wide ServitorServer singleton (lazily created)."""
+    global _SERVITOR_SERVER
+    if _SERVITOR_SERVER is None:
+        _SERVITOR_SERVER = ServitorServer()
+    return _SERVITOR_SERVER
 
 
 # ─────────────────────────────────────────────
 # The Servitor popup — History-style, proxy req/resp panes
 # ─────────────────────────────────────────────
-class CollaboratorDialog(tk.Toplevel):
+class ServitorDialog(tk.Toplevel):
     """Watch and read OAST interactions. Left: a table of captured hits; right:
     the proxy's request/response panes showing what the target sent us and what we
     answered. Its Options ▾ (top-right, also on right-click) carries the server
@@ -691,14 +691,14 @@ class CollaboratorDialog(tk.Toplevel):
     def __init__(self, parent, app=None):
         super().__init__(parent, bg=C['bg'])
         self.app = app
-        self.srv = collab_server()
+        self.srv = servitor_server()
         self._seen_id = 0
         self._tick_job = None
         self._hidden_cols = set()        # columns hidden via View ▸ Columns
         self.title('Servitor (OAST)')
         self.configure(bg=C['bg'])
         self.geometry('1080x860')
-        remember_popup_geometry(self, 'CollaboratorDialog')
+        remember_popup_geometry(self, 'ServitorDialog')
         try:
             track_monitor_minsize(self, lambda _m: self._min_size)
         except Exception:
@@ -814,7 +814,7 @@ class CollaboratorDialog(tk.Toplevel):
 
     # ---- Exploit Server section (bottom of the popup) ----
     def _build_exploit_section(self, f):
-        """Text boxes for the attacker page the listener serves (Burp-style):
+        """Text boxes for the attacker page the listener serves (a classic OAST attacker page):
         a path + status + response headers + response body, with Store to apply
         and a copyable public URL. The interactions table is the access log."""
         ex = self.srv.exploit_config()
@@ -829,7 +829,7 @@ class CollaboratorDialog(tk.Toplevel):
                        bg=C['bg'], activebackground=C['bg'],
                        selectcolor=C['window'], highlightthickness=0,
                        takefocus=0, font=C['font'], anchor='w',
-                       command=lambda: _collab_set('collab_exploit_enabled',
+                       command=lambda: _servitor_set('servitor_exploit_enabled',
                                                    bool(self._ex_enabled.get()))
                        ).pack(side='left')
         tk.Label(ctl, text='Path:', bg=C['bg'], fg=C['black'],
@@ -894,12 +894,12 @@ class CollaboratorDialog(tk.Toplevel):
             status = int(status)
         except ValueError:
             status = 200
-        _collab_set('collab_exploit_enabled', bool(self._ex_enabled.get()))
-        _collab_set('collab_exploit_path', (self._ex_path.get() or '').strip())
-        _collab_set('collab_exploit_status', status)
-        _collab_set('collab_exploit_headers',
+        _servitor_set('servitor_exploit_enabled', bool(self._ex_enabled.get()))
+        _servitor_set('servitor_exploit_path', (self._ex_path.get() or '').strip())
+        _servitor_set('servitor_exploit_status', status)
+        _servitor_set('servitor_exploit_headers',
                     self._ex_headers.get('1.0', 'end-1c'))
-        _collab_set('collab_exploit_body',
+        _servitor_set('servitor_exploit_body',
                     self._ex_body.get('1.0', 'end-1c'))
         self._refresh_exploit_url()
         log_event('Servitor exploit stored — %s' % self._exploit_url())
@@ -982,22 +982,22 @@ class CollaboratorDialog(tk.Toplevel):
         self._refresh_status()
 
     def _set_mode(self, mode):
-        _collab_set('collab_mode', mode, self)
+        _servitor_set('servitor_mode', mode, self)
         if self.srv.running:
             self.srv.stop()
         self._refresh_status()
 
     def _set_vps(self):
         cfg = self.srv.config()
-        url = _collab_prompt(self, 'VPS collaborator URL (http[s]://host[:port])',
+        url = _servitor_prompt(self, 'VPS Servitor URL (http[s]://host[:port])',
                              cfg['vps_url'])
         if url is None:
             return
-        tok = _collab_prompt(self, 'VPS poll token (shared secret)', cfg['vps_token'])
+        tok = _servitor_prompt(self, 'VPS poll token (shared secret)', cfg['vps_token'])
         if tok is None:
             return
-        _collab_set('collab_vps_url', url.strip(), self)
-        _collab_set('collab_vps_token', tok.strip(), self)
+        _servitor_set('servitor_vps_url', url.strip(), self)
+        _servitor_set('servitor_vps_token', tok.strip(), self)
         self._refresh_status()
 
     def _poll_now(self):
@@ -1008,7 +1008,7 @@ class CollaboratorDialog(tk.Toplevel):
         return list(self.srv.config()['domains'])
 
     def _create_domain(self):
-        val = _collab_prompt(self, 'New base domain or ip:port\n'
+        val = _servitor_prompt(self, 'New base domain or ip:port\n'
                              '(e.g. oob.example.com  or  192.168.1.50:8000)', '')
         if not val:
             return
@@ -1016,8 +1016,8 @@ class CollaboratorDialog(tk.Toplevel):
         doms = self._domains()
         if val and val not in doms:
             doms.append(val)
-            _collab_set('collab_domains', doms, self)
-            _collab_set('collab_active_domain', val, self)
+            _servitor_set('servitor_domains', doms, self)
+            _servitor_set('servitor_active_domain', val, self)
         self._refresh_status()
 
     def _edit_domain(self):
@@ -1026,13 +1026,13 @@ class CollaboratorDialog(tk.Toplevel):
             messagebox.showinfo('Servitor', 'No domains yet — Create domain first.')
             return
         cur = self.srv.config()['active'] or doms[0]
-        new = _collab_prompt(self, 'Edit base domain', cur)
+        new = _servitor_prompt(self, 'Edit base domain', cur)
         if not new:
             return
         new = new.strip()
         doms = [new if d == cur else d for d in doms]
-        _collab_set('collab_domains', doms, self)
-        _collab_set('collab_active_domain', new, self)
+        _servitor_set('servitor_domains', doms, self)
+        _servitor_set('servitor_active_domain', new, self)
         self._refresh_status()
 
     def _delete_domain(self):
@@ -1043,8 +1043,8 @@ class CollaboratorDialog(tk.Toplevel):
         if not messagebox.askyesno('Servitor', 'Delete base domain:\n%s ?' % cur):
             return
         doms = [d for d in doms if d != cur]
-        _collab_set('collab_domains', doms, self)
-        _collab_set('collab_active_domain', doms[0] if doms else '', self)
+        _servitor_set('servitor_domains', doms, self)
+        _servitor_set('servitor_active_domain', doms[0] if doms else '', self)
         self._refresh_status()
 
     def _new_payload(self):
@@ -1135,7 +1135,7 @@ class CollaboratorDialog(tk.Toplevel):
             fill_body(self.req_body_txt, None, text='')
             fill_body(self.resp_body_txt, None, text='')
             return
-        label = collab_correlate('%s %s' % (rec.get('target', ''), rec.get('raw', '')))
+        label = servitor_correlate('%s %s' % (rec.get('target', ''), rec.get('raw', '')))
         self._corr.configure(text=('Triggered by: %s' % label) if label
                              else 'Triggered by: (unregistered payload)')
         head, _sep, body = (rec.get('raw', '') or '').partition('\r\n\r\n')
@@ -1160,14 +1160,14 @@ class CollaboratorDialog(tk.Toplevel):
                 self.after_cancel(self._tick_job)
             except Exception:
                 pass
-        global _COLLAB_WIN
-        _COLLAB_WIN = None
+        global _SERVITOR_WIN
+        _SERVITOR_WIN = None
         self.destroy()
 
 
 # ---- small helpers for the popup ----
-def _collab_set(key, value, win=None):
-    """Persist a collaborator setting to the live app dict AND the settings file,
+def _servitor_set(key, value, win=None):
+    """Persist a Servitor setting to the live app dict AND the settings file,
     mirroring settings.py's get_/set_ idiom."""
     try:
         live = _live_settings(None)
@@ -1184,7 +1184,7 @@ def _collab_set(key, value, win=None):
         dbg_exc('persisting servitor setting', cat='oast', key=key)
 
 
-def _collab_prompt(parent, text, initial=''):
+def _servitor_prompt(parent, text, initial=''):
     """A tiny modal string prompt (OK/Cancel). Returns the string, or None on
     cancel. Styled with the Chicago-95 palette; no external deps."""
     top = tk.Toplevel(parent, bg=C['bg'])
@@ -1220,19 +1220,19 @@ def _collab_prompt(parent, text, initial=''):
     return out['v']
 
 
-_COLLAB_WIN = None
+_SERVITOR_WIN = None
 
 
-def open_collaborator(parent, app=None):
+def open_servitor(parent, app=None):
     """Open (or focus) the single Servitor popup."""
-    global _COLLAB_WIN
-    if _COLLAB_WIN is not None:
+    global _SERVITOR_WIN
+    if _SERVITOR_WIN is not None:
         try:
-            if _COLLAB_WIN.winfo_exists():
-                _COLLAB_WIN.lift()
-                _COLLAB_WIN.focus_force()
-                return _COLLAB_WIN
+            if _SERVITOR_WIN.winfo_exists():
+                _SERVITOR_WIN.lift()
+                _SERVITOR_WIN.focus_force()
+                return _SERVITOR_WIN
         except tk.TclError:
             pass
-    _COLLAB_WIN = CollaboratorDialog(parent, app)
-    return _COLLAB_WIN
+    _SERVITOR_WIN = ServitorDialog(parent, app)
+    return _SERVITOR_WIN

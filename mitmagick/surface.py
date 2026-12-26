@@ -9,7 +9,7 @@ row per finding (`surface_row`).
 
 The rules are a registry (`SURFACE_RULES`): each one names the OWASP WSTG
 tests it covers, its CWE and the catalog it comes from (ZAP passive rules,
-Bugcrowd HUNT, Gf-Patterns, gitleaks, retire.js, PortSwigger). The coverage
+Bugcrowd HUNT, Gf-Patterns, gitleaks, retire.js, web security research). The coverage
 target — every WSTG test that leaves a trace in one request/response pair —
 and the sources are documented in docs/attack-surface-research.md;
 `SURFACE_WSTG_OBSERVABLE` lists those tests, `SURFACE_WSTG_NOT_OBSERVABLE`
@@ -55,8 +55,8 @@ _AS_CHECKS = []             # (rule id, check function(ctx))
 
 def _surface_rule(rule_id, wstg, cwe=None, src='MitMagick', burp=()):
     """Register a rule: `wstg` the WSTG test ids it covers ('INJT-18', …),
-    `cwe` its CWE number, `src` the catalog it comes from, `burp` the Burp
-    Scanner issue types it corresponds to. The decorated function gets the
+    `cwe` its CWE number, `src` the catalog it comes from, `burp` the scanner
+    issue types it corresponds to. The decorated function gets the
     parsed pair (_AsCtx) and reports through ctx.add()."""
     wstg = tuple(wstg)
 
@@ -76,7 +76,7 @@ def _as_meta(rule_id, wstg, cwe=None, src='MitMagick', burp=()):
 
 
 def _as_burp(rule_id, *names):
-    """Add Burp Scanner issue types to an already registered rule."""
+    """Add scanner issue types to an already registered rule."""
     meta = SURFACE_RULES[rule_id]
     meta['burp'] = tuple(dict.fromkeys(meta.get('burp', ()) + names))
 
@@ -142,7 +142,7 @@ _AS_NAME_BUCKETS = {
         'preview', 'verbose', 'trace', 'feature', 'flag', 'flags'}),
     'name.privilege': ('Privilege escalation / Mass assignment', 'Medium',
                        ('ATHZ-03', 'INJT-19', 'APIT-07', 'IDNT-01'), 915,
-                       'MitMagick (PortSwigger mass assignment)', {
+                       'MitMagick (mass assignment)', {
         'admin', 'is_admin', 'isadmin', 'role', 'roles', 'is_staff', 'isstaff',
         'superuser', 'is_superuser', 'privilege', 'privileges', 'permission',
         'permissions', 'access_level', 'user_type', 'usertype', 'group_id',
@@ -707,7 +707,7 @@ def _as_check_cipher(ctx):
                     _as_where(inp), 'block-cipher-looking token')
 
 
-@_surface_rule('input.nosql', ('INJT-04',), 943, 'PortSwigger (NoSQL injection)')
+@_surface_rule('input.nosql', ('INJT-04',), 943, 'Web security research (NoSQL injection)')
 def _as_check_nosql(ctx):
     for inp in ctx.inputs:
         if _as_re.search(r'\[\$(?:ne|eq|gt|gte|lt|lte|in|nin|regex|where|exists)\]',
@@ -722,7 +722,7 @@ def _as_check_nosql(ctx):
                     'MongoDB operator key: ' + ', '.join(sorted(set(ops))[:4]))
 
 
-@_surface_rule('input.proto', ('INJT-21',), 1321, 'PortSwigger (prototype pollution)')
+@_surface_rule('input.proto', ('INJT-21',), 1321, 'Web security research (prototype pollution)')
 def _as_check_proto(ctx):
     keys = [i['name'] for i in ctx.inputs]
     if ctx.json_body is not None:
@@ -843,7 +843,7 @@ def _as_check_proxy_headers(ctx):
                     'bypass)')
 
 
-@_surface_rule('req.smuggling', ('INJT-15',), 444, 'PortSwigger (request smuggling)')
+@_surface_rule('req.smuggling', ('INJT-15',), 444, 'Web security research (request smuggling)')
 def _as_check_smuggling(ctx):
     te = ctx.rq('Transfer-Encoding')
     cl = ctx.rq('Content-Length')
@@ -980,7 +980,7 @@ _as_meta('reflect.header', ('INJT-14', 'INJT-23'), 113)
 
 
 @_surface_rule('reflect.host', ('INJT-16', 'ATHN-08', 'CONF-14'), 644,
-               'PortSwigger (host header attacks)')
+               'Web security research (host header attacks)')
 def _as_check_host_reflection(ctx):
     if not ctx.has_resp:
         return
@@ -1266,7 +1266,7 @@ def _as_check_cache(ctx):
                 'deception')
 
 
-@_surface_rule('hdr.deception', ('CONF-11',), 524, 'PortSwigger (web cache deception)')
+@_surface_rule('hdr.deception', ('CONF-11',), 524, 'Web security research (web cache deception)')
 def _as_check_cache_deception(ctx):
     if ctx.has_resp and ctx.status == 200 and _AS_STATIC_EXT.search(ctx.path) and \
             _as_re.search(r'html|json', ctx.rs_ctype):
@@ -1763,7 +1763,7 @@ def _as_check_comments(ctx):
                 f'{len(hits)} comment(s), e.g. "{hits[0]}"')
 
 
-@_surface_rule('html.angular', ('CLNT-14',), 1336, 'PortSwigger (client-side template injection)')
+@_surface_rule('html.angular', ('CLNT-14',), 1336, 'Web security research (client-side template injection)')
 def _as_check_csti(ctx):
     h = _as_html(ctx)
     if h is None:
@@ -2249,7 +2249,7 @@ _as_meta('disc.ssti', ('INJT-17', 'ERRH-01'), 1336, 'MitMagick (WSTG)')
 _as_meta('disc.ldap', ('INJT-05', 'ERRH-01'), 90, 'MitMagick (WSTG)')
 _as_meta('disc.xpath', ('INJT-08', 'ERRH-01'), 643, 'MitMagick (WSTG)')
 _as_meta('disc.code', ('INJT-10', 'ERRH-01'), 94, 'MitMagick (WSTG)')
-_as_meta('disc.nosql', ('INJT-04', 'ERRH-01'), 943, 'PortSwigger (NoSQL injection)')
+_as_meta('disc.nosql', ('INJT-04', 'ERRH-01'), 943, 'Web security research (NoSQL injection)')
 _as_meta('disc.format', ('INJT-12',), 134, 'MitMagick (WSTG)')
 
 
@@ -2443,7 +2443,7 @@ def _as_check_stored(ctx):
                     'free text the server stores — check every page that shows it')
 
 
-@_surface_rule('auth.jwt', ('SESS-10',), 347, 'PortSwigger (JWT attacks)')
+@_surface_rule('auth.jwt', ('SESS-10',), 347, 'Web security research (JWT attacks)')
 def _as_check_jwt_deep(ctx):
     seen = set()
     sources = [(_as_where(i), i['value']) for i in ctx.inputs]
@@ -2491,7 +2491,7 @@ def _as_check_jwt_deep(ctx):
                         distinct=True)
 
 
-@_surface_rule('auth.oauth', ('ATHZ-05', 'ATHN-13'), 346, 'PortSwigger (OAuth), RFC 9700')
+@_surface_rule('auth.oauth', ('ATHZ-05', 'ATHN-13'), 346, 'Web security research (OAuth), RFC 9700')
 def _as_check_oauth(ctx):
     rt = _as_param(ctx, 'response_type')
     cid = _as_param(ctx, 'client_id')
@@ -2538,7 +2538,7 @@ def _as_check_oauth(ctx):
                 'registration_endpoint (dynamic client registration SSRF)')
 
 
-@_surface_rule('auth.saml', ('ATHN-11',), 347, 'ZAP 10070, PortSwigger (SAML)')
+@_surface_rule('auth.saml', ('ATHN-11',), 347, 'ZAP 10070, Web security research (SAML)')
 def _as_check_saml(ctx):
     for i in ctx.inputs:
         if i['key'] not in ('SAMLRequest', 'SAMLResponse') or not i['value']:
@@ -2747,7 +2747,7 @@ def _as_check_grpc(ctx):
                 % ('-Web' if 'grpc-web' in ct else ''))
 
 
-@_surface_rule('api.graphql', ('APIT-99',), 200, 'PortSwigger (GraphQL)')
+@_surface_rule('api.graphql', ('APIT-99',), 200, 'Web security research (GraphQL)')
 def _as_check_graphql_deep(ctx):
     if not ctx.has_resp:
         return
@@ -2770,7 +2770,7 @@ def _as_check_graphql_deep(ctx):
                 'GraphQL over GET — CSRF on mutations', distinct=True)
 
 
-@_surface_rule('ws.upgrade', ('CLNT-09',), 1385, 'PortSwigger (WebSockets)')
+@_surface_rule('ws.upgrade', ('CLNT-09',), 1385, 'Web security research (WebSockets)')
 def _as_check_websocket(ctx):
     if ctx.rq('Upgrade').lower() != 'websocket':
         return
@@ -2792,7 +2792,7 @@ def _as_check_websocket(ctx):
             distinct=True)
 
 
-@_surface_rule('api.llm', ('INJT-10', 'APIT-01'), 1427, 'PortSwigger (Web LLM attacks)')
+@_surface_rule('api.llm', ('INJT-10', 'APIT-01'), 1427, 'Web security research (Web LLM attacks)')
 def _as_check_llm(ctx):
     body = ctx.rq_body[:20000]
     if _as_re.search(r'/(?:chat|completions?|llm|ai|assistant|copilot|prompt|'
@@ -2813,9 +2813,9 @@ def _as_check_wasm(ctx):
                 'string constants)')
 
 
-# ══ Burp Scanner gaps, batch 1: DOM sink families, requests, cookies ══════
-# DOM-based issue families after PortSwigger's DOM-based vulnerability pages
-# and Burp's issue list (one family per sink kind). A family is reported when a
+# ══ Scanner issue gaps, batch 1: DOM sink families, requests, cookies ══════
+# DOM-based issue families after published DOM-based vulnerability research
+# and a scanner's issue list (one family per sink kind). A family is reported when a
 # controllable source sits near one of its sinks; the few that are dangerous
 # on their own are also reported without one.
 _AS_DOM_SOURCES = _as_re.compile(
@@ -2825,7 +2825,7 @@ _AS_DOM_SOURCES = _as_re.compile(
     r'history\.state')
 
 # (key, category, severity with a source near, severity without (None = skip),
-#  WSTG, CWE, Burp issue name, sink regex)
+#  WSTG, CWE, scanner issue name, sink regex)
 _AS_DOM_FAMILIES = (
     ('jsinj', 'DOM-based JavaScript injection', 'High', None, ('CLNT-02',), 94,
      'JavaScript injection (DOM-based)',
@@ -2873,7 +2873,7 @@ _AS_DOM_FAMILIES = (
 _AS_DOM_COMPILED = [(k, cat, sev, alone, w, cwe, burp, _as_re.compile(rx))
                     for k, cat, sev, alone, w, cwe, burp, rx in _AS_DOM_FAMILIES]
 for _k, _c, _s, _a, _w, _cwe, _b, _rx in _AS_DOM_FAMILIES:
-    _as_meta('dom.' + _k, _w, _cwe, 'PortSwigger DOM-based vulnerabilities',
+    _as_meta('dom.' + _k, _w, _cwe, 'Web security research (DOM-based)',
              burp=(_b, _b.replace('(DOM-based)', '(reflected DOM-based)'),
                    _b.replace('(DOM-based)', '(stored DOM-based)')))
 del _k, _c, _s, _a, _w, _cwe, _b, _rx
@@ -2886,7 +2886,7 @@ def _as_source_near(js, m, span=220):
     return _AS_DOM_SOURCES.search(win)
 
 
-@_surface_rule('dom.families', ('CLNT-01',), 79, 'PortSwigger DOM-based vulnerabilities')
+@_surface_rule('dom.families', ('CLNT-01',), 79, 'Web security research (DOM-based)')
 def _as_check_dom_families(ctx):
     for where, js in _as_js_texts(ctx):
         js = js[:_AS_BODY_CAP]
@@ -2950,7 +2950,7 @@ _AS_SERIAL_IN_BODY = _as_re.compile(
     r'AAEAAAD/////[A-Za-z0-9+/=]{10,}|\bgA[SNJ]\w{20,}={0,2}', _as_re.I)
 
 
-@_surface_rule('resp.serialized', ('INJT-22',), 502, 'Burp, ZAP 90002',
+@_surface_rule('resp.serialized', ('INJT-22',), 502, 'Scanner catalog, ZAP 90002',
                burp=('Serialized object in HTTP message',))
 def _as_check_serialized_response(ctx):
     if not ctx.has_resp:
@@ -2969,7 +2969,7 @@ def _as_check_serialized_response(ctx):
                 'response body', 'serialized object: %s…' % m.group(0)[:16])
 
 
-@_surface_rule('resp.cookies2', ('SESS-02', 'ATHN-04'), 287, 'Burp',
+@_surface_rule('resp.cookies2', ('SESS-02', 'ATHN-04'), 287, 'Scanner catalog',
                burp=('Duplicate cookies set', 'Password value set in cookie'))
 def _as_check_cookie_extras(ctx):
     if not ctx.has_resp:
@@ -3026,7 +3026,7 @@ def _as_check_struts_token(ctx):
                 '(old Struts used a weak generator)')
 
 
-@_surface_rule('req.rsc', ('INJT-22', 'APIT-01'), 502, 'Burp',
+@_surface_rule('req.rsc', ('INJT-22', 'APIT-01'), 502, 'Scanner catalog',
                burp=('React Server Components remote code execution (React2Shell)',))
 def _as_check_rsc(ctx):
     action = ctx.rq('Next-Action')
@@ -3040,11 +3040,11 @@ def _as_check_rsc(ctx):
                 + ' — check the framework version for the RSC deserialization RCE')
 
 
-# ══ Burp Scanner gaps, batch 2: responses and headers ═════════════════════
+# ══ Scanner issue gaps, batch 2: responses and headers ═════════════════════
 import codecs as _as_codecs
 
 
-@_surface_rule('aspnet.viewstate_mac', ('INJT-22',), 642, 'Burp, ZAP 10032',
+@_surface_rule('aspnet.viewstate_mac', ('INJT-22',), 642, 'Scanner catalog, ZAP 10032',
                burp=('ASP.NET ViewState without MAC enabled',))
 def _as_check_viewstate_mac(ctx):
     h = _as_html(ctx)
@@ -3063,7 +3063,7 @@ def _as_check_viewstate_mac(ctx):
                         'ViewState has no MAC — tamperable (ysoserial.net)')
 
 
-@_surface_rule('aspnet.trace', ('CONF-02',), 11, 'Burp', burp=('ASP.NET tracing enabled',))
+@_surface_rule('aspnet.trace', ('CONF-02',), 11, 'Scanner catalog', burp=('ASP.NET tracing enabled',))
 def _as_check_aspnet_trace(ctx):
     if ctx.has_resp and ctx.path.lower().endswith('trace.axd') and \
             _as_re.search(r'Application Trace|Trace Information|Requests to this '
@@ -3074,7 +3074,7 @@ def _as_check_aspnet_trace(ctx):
 
 
 @_surface_rule('redir.extra', ('INFO-05', 'CRYP-03', 'CONF-06'), 698,
-               'Burp, ZAP 10044, Additional Scanner Checks',
+               'Scanner catalog, ZAP 10044, Additional Scanner Checks',
                burp=('Long redirection response',))
 def _as_check_redirect_extra(ctx):
     if not ctx.has_resp or not (300 <= (ctx.status or 0) < 400):
@@ -3091,7 +3091,7 @@ def _as_check_redirect_extra(ctx):
                 'first request goes over HTTP — SSL stripping unless HSTS-preloaded')
 
 
-@_surface_rule('pw.leak', ('ATHN-04', 'SESS-04'), 598, 'Burp',
+@_surface_rule('pw.leak', ('ATHN-04', 'SESS-04'), 598, 'Scanner catalog',
                burp=('Password returned in later response',
                      'Password returned in URL query string'))
 def _as_check_password_leaks(ctx):
@@ -3114,7 +3114,7 @@ def _as_check_password_leaks(ctx):
             break
 
 
-@_surface_rule('ref.leak', ('CONF-12',), 200, 'Burp', burp=('Cross-domain Referer leakage',))
+@_surface_rule('ref.leak', ('CONF-12',), 200, 'Scanner catalog', burp=('Cross-domain Referer leakage',))
 def _as_check_referer_leak(ctx):
     h = _as_html(ctx)
     if h is None or not ctx.purl.query:
@@ -3154,14 +3154,14 @@ _AS_DISCLOSURE_B = (
      _as_re.compile(r'\bSELECT\s+[\w*.,\s`"\[\]]{1,120}?\s+FROM\s+[\w.`"\[\]]+\s+WHERE\s',
                     _as_re.I)),
 )
-_as_meta('disc.connstr', ('INFO-05',), 15, 'Burp', burp=('Database connection string '
+_as_meta('disc.connstr', ('INFO-05',), 15, 'Scanner catalog', burp=('Database connection string '
                                                         'disclosed',))
-_as_meta('disc.servercode', ('INFO-05',), 540, 'Burp, ZAP 10099',
+_as_meta('disc.servercode', ('INFO-05',), 540, 'Scanner catalog, ZAP 10099',
          burp=('Source code disclosure',))
 _as_meta('disc.sqlresp', ('INJT-04', 'INFO-05'), 89, 'J2EEScan (SQL query rule)')
 
 
-@_surface_rule('disc.more', ('INFO-05',), 200, 'Burp',
+@_surface_rule('disc.more', ('INFO-05',), 200, 'Scanner catalog',
                burp=('Social security numbers disclosed', 'Json Web Key Set disclosed',
                      'JWT private key disclosed'))
 def _as_check_disclosure_more(ctx):
@@ -3202,7 +3202,7 @@ def _as_check_disclosure_more(ctx):
                 distinct=True)
 
 
-@_surface_rule('xdomain.policy', ('CONF-12', 'CLNT-07'), 942, 'Burp',
+@_surface_rule('xdomain.policy', ('CONF-12', 'CLNT-07'), 942, 'Scanner catalog',
                burp=('Flash cross-domain policy', 'Silverlight cross-domain policy'))
 def _as_check_xdomain_policy(ctx):
     if not ctx.has_resp or not ctx.rs_body:
@@ -3241,7 +3241,7 @@ _AS_CSP_DIRECTIVES = {
     'fenced-frame-src', 'webrtc'}
 
 
-@_surface_rule('csp.extra', ('CONF-10',), 693, 'Burp',
+@_surface_rule('csp.extra', ('CONF-10',), 693, 'Scanner catalog',
                burp=('Content security policy: allowlisted script resources',
                      'Content security policy: malformed syntax',
                      'Content security policy: allows clickjacking',
@@ -3273,7 +3273,7 @@ def _as_check_csp_extra(ctx):
         pass                                    # framing handled by hdr.frame
 
 
-@_surface_rule('cors.extra', ('CLNT-07',), 942, 'Burp',
+@_surface_rule('cors.extra', ('CLNT-07',), 942, 'Scanner catalog',
                burp=('Cross-origin resource sharing',
                      'Cross-origin resource sharing: all subdomains trusted',
                      'Cross-origin resource sharing: arbitrary origin trusted',
@@ -3294,7 +3294,7 @@ def _as_check_cors_extra(ctx):
             'Access-Control-Allow-Origin', f'CORS enabled for {acao[:60]}')
 
 
-@_surface_rule('reflect.extra', ('INJT-03', 'CLNT-06', 'INJT-01'), 233, 'Burp',
+@_surface_rule('reflect.extra', ('INJT-03', 'CLNT-06', 'INJT-01'), 233, 'Scanner catalog',
                burp=('Client-side HTTP parameter pollution (reflected)',
                      'Client-side HTTP parameter pollution (stored)',
                      'Form action hijacking (reflected)',
@@ -3332,7 +3332,7 @@ def _as_check_reflect_extra(ctx):
                         'inject &param=… into it')
 
 
-@_surface_rule('html.prssi', ('CLNT-05',), 16, 'Burp',
+@_surface_rule('html.prssi', ('CLNT-05',), 16, 'Scanner catalog',
                burp=('Path-relative style sheet import',))
 def _as_check_prssi(ctx):
     h = _as_html(ctx)
@@ -3347,7 +3347,7 @@ def _as_check_prssi(ctx):
                 f'quirks-mode page imports "{rel[0][:40]}" by a relative path')
 
 
-@_surface_rule('ctype.checks', ('CONF-12',), 436, 'Burp',
+@_surface_rule('ctype.checks', ('CONF-12',), 436, 'Scanner catalog',
                burp=('Multiple content types specified', 'HTML does not specify charset',
                      'HTML uses unrecognized charset', 'Content type incorrectly stated',
                      'Content type is not specified'))
@@ -3391,7 +3391,7 @@ def _as_check_content_type(ctx):
                 f'says {stated} but the body is {actual} (sniffing / XSS)')
 
 
-@_surface_rule('transport.plain', ('CRYP-03',), 319, 'Burp',
+@_surface_rule('transport.plain', ('CRYP-03',), 319, 'Scanner catalog',
                burp=('Unencrypted communications',))
 def _as_check_plain_http(ctx):
     if ctx.url.lower().startswith('http://') and ctx.has_resp:
@@ -3399,7 +3399,7 @@ def _as_check_plain_http(ctx):
                 'served over plain HTTP (readable and changeable in transit)')
 
 
-@_surface_rule('hdr.xxp', ('CONF-12',), 693, 'Burp, Additional Scanner Checks',
+@_surface_rule('hdr.xxp', ('CONF-12',), 693, 'Scanner catalog, Additional Scanner Checks',
                burp=('Browser cross-site scripting filter disabled',))
 def _as_check_xxp(ctx):
     v = ctx.rs('X-XSS-Protection').strip()
@@ -3425,7 +3425,7 @@ def _as_check_hsts_age(ctx):
                 distinct=True)
 
 
-@_surface_rule('cache.poison', ('CONF-14',), 436, 'Burp, PortSwigger research',
+@_surface_rule('cache.poison', ('CONF-14',), 436, 'Scanner catalog, web security research',
                burp=('Web cache poisoning',))
 def _as_check_cache_poison(ctx):
     if not ctx.has_resp or not ctx.rs_body:
@@ -3447,7 +3447,7 @@ def _as_check_cache_poison(ctx):
 
 
 # LinkFinder's endpoint pattern (github.com/GerbenJavado/LinkFinder, MIT —
-# as packaged in PortSwigger's JS Link Finder BApp).
+# as packaged in a JS link-finder extension).
 _AS_LINKFINDER = _as_re.compile(r"""
   (?:"|')
   (
@@ -3479,7 +3479,7 @@ def surface_js_endpoints(js, limit=200):
     return out
 
 
-@_surface_rule('js.endpoints', ('APIT-01', 'INFO-06'), 200, 'LinkFinder (JS Link Finder BApp)')
+@_surface_rule('js.endpoints', ('APIT-01', 'INFO-06'), 200, 'LinkFinder (JS link-finder extension)')
 def _as_check_js_endpoints(ctx):
     for where, js in _as_js_texts(ctx):
         eps = surface_js_endpoints(js)
@@ -3491,11 +3491,11 @@ def _as_check_js_endpoints(ctx):
 
 
 
-# ══ Burp Scanner coverage ═════════════════════════════════════════════════
-# Burp's issue list (portswigger.net/kb/issues, 183 issue types, read
-# 2026-11-21 — names only). Every type one request/response pair can show is
-# mapped to at least one rule (SURFACE_RULES[…]['burp']); the rest need an
-# active probe or another layer and are never claimed.
+# ══ Scanner issue coverage ════════════════════════════════════════════════
+# A web vulnerability scanner's issue list (183 issue types, names only).
+# Every type one request/response pair can show is mapped to at least one rule
+# (SURFACE_RULES[…]['burp']); the rest need an active probe or another layer
+# and are never claimed.
 SURFACE_BURP_ISSUES = (
     'OS command injection',
     'SQL injection',
@@ -3783,7 +3783,7 @@ del _rid, _names, _k
 
 
 def surface_burp_coverage():
-    """Burp issue types mapped to at least one rule."""
+    """Scanner issue types mapped to at least one rule."""
     return frozenset(b for meta in SURFACE_RULES.values() for b in meta.get('burp', ()))
 
 
@@ -3883,7 +3883,7 @@ def surface_detail(f):
     if refs:
         lines.append(' · '.join(refs))
     if f.get('burp'):
-        lines.append('Burp: ' + ', '.join(f['burp']))
+        lines.append('Scanner issues: ' + ', '.join(f['burp']))
     if f.get('src'):
         lines.append('Source: ' + f['src'])
     lines.append('A lead to test, not a confirmed vulnerability.')

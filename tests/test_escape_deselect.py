@@ -1,5 +1,5 @@
 """Esc clears the selection in the Fuzzer results, Proxy History and
-Collaborator tables — every selected row — whether the table or another box
+Servitor tables — every selected row — whether the table or another box
 in the same window has the keyboard focus. The Node Inspector's Possible
 Attack Surface list (a Listbox sharing the main window) clears on Esc too."""
 import time
@@ -68,8 +68,8 @@ class EscapeDeselects(unittest.TestCase):
         w = R.ProxyHistoryDialog(_root, panel)
         self.check(w, w.tree, also=w.resp_body_txt)
 
-    def test_collaborator(self):
-        w = R.CollaboratorDialog(_root)
+    def test_servitor(self):
+        w = R.ServitorDialog(_root)
         self.check(w, w.tree, also=w.resp_body_txt)
 
     def test_attack_surface_list(self):
@@ -87,7 +87,7 @@ class EscapeDeselects(unittest.TestCase):
         self.assertEqual(lb.curselection(), ())
 
     def test_escape_with_nothing_selected_is_harmless(self):
-        w = R.CollaboratorDialog(_root)
+        w = R.ServitorDialog(_root)
         self.addCleanup(w.destroy)
         w.update()
         _press_escape(w.tree)
@@ -114,8 +114,8 @@ class EscapeDeselects(unittest.TestCase):
         self._clears_boxes(w, w.tree, w.resp_head_txt,
                            extra=(w.req_head_txt, w.resp_body_txt))
 
-    def test_collaborator_esc_clears_req_resp(self):
-        w = R.CollaboratorDialog(_root)
+    def test_servitor_esc_clears_req_resp(self):
+        w = R.ServitorDialog(_root)
         self._clears_boxes(w, w.tree, w.resp_head_txt,
                            extra=(w.req_head_txt, w.resp_body_txt))
 

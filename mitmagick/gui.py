@@ -312,7 +312,7 @@ class gui:
         self._settings_btn = Btn(bot, text='⚙ Settings',
                                  command=app._open_settings)
         self._settings_btn.pack(side='right', padx=2)
-        # (Collaborator (OAST) now lives under the Tools section of every Options ▾
+        # (Servitor (OAST) now lives under the Tools section of every Options ▾
         # dropdown — the standalone toolbar button was removed.)
         # (Import HAR now lives in the Proxy panel's Options ▾ menu, wired via
         # ProxyPanel(on_import_har=...); Add Headers moved into the Manage Proxy
@@ -555,7 +555,7 @@ class gui:
           up with the column's right border (if its label alone pushes the
           dropdown further, the column widens to it instead);
         * the Domain dropdown stretches until its gap to Options equals the
-          gap between the Collaborator and Settings buttons."""
+          gap between the Servitor and Settings buttons."""
         try:
             holder, btn = self._tech_holder, self.app.tech_scan_btn
             dd, col = self._scan_settings_btn, self._ss_left
@@ -571,8 +571,8 @@ class gui:
                 return
             # The Domain↔Options gap mirrors the standard toolbar inter-button
             # spacing: every toolbar Btn packs with padx=2, so adjacent buttons
-            # sit 4px apart. (This used to be measured off the Collaborator→
-            # Settings pair, but the Collaborator button was removed.)
+            # sit 4px apart. (This used to be measured off the Servitor→
+            # Settings pair, but the Servitor button was removed.)
             gap = 4
             ref = STYLES[self._SS_REF_STYLE]
             ref_font = (_first_family(ref['font_stack']), C['font'][1])

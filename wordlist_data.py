@@ -6,13 +6,13 @@ where phase is 'recon' | 'enumeration' | 'exploit' and block is a string with
 one payload per line (blank lines are dropped on write).
 
 Capture / placeholder tokens used throughout:
-  OAST / BURP-COLLAB   your OAST / collaborator host (e.g. abc.oast.pro)
+  OAST / SERVITOR        your OAST / interaction host (e.g. abc.oast.pro)
   ATTACKER             your exfiltration host (e.g. attacker.com)
   FUZZ                 the injection point / parameter value
   flag, secret         the file or value you are trying to read
 
-Curated from PayloadsAllTheThings, SecLists, the PortSwigger Web Security
-Academy (Tips) and public cheat sheets. Payload-only (no comment lines) so the
+Curated from PayloadsAllTheThings, SecLists, the bundled Tips data
+and public cheat sheets. Payload-only (no comment lines) so the
 Fuzzer/Repeater can send every line verbatim.
 """
 

@@ -1900,7 +1900,7 @@ CSRF_POC_MODES = (
 def _csrf_attr_escape(s):
     """HTML-attribute-escape a value for a double-quoted attribute, keeping multi-
     line values (e.g. a GraphQL query) intact as character references so the whole
-    value survives on one logical attribute line — Burp's own PoC does the same."""
+    value survives on one logical attribute line — common PoC generators do the same."""
     return (str(s).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
             .replace('"', '&quot;').replace('\r', '&#13;').replace('\n', '&#10;'))
 
@@ -1924,7 +1924,7 @@ def csrf_poc_html(method, action_url, query_pairs=(), body_pairs=(),
     enctype       — the form's content type (any string; only CSRF_FORM_ENCTYPES
                     are honoured by browsers). Emitted only for POST.
     auto_submit   — True: add a <script> that submits on load (with
-                    history.pushState, Burp-style). False: render a visible
+                    history.pushState). False: render a visible
                     'Submit request' button instead.
     decode_values — True: URL-decode (unquote_plus) each name/value first, for a
                     body/query pasted already-encoded (e.g. from the Repeater).
@@ -2053,7 +2053,7 @@ def csrf_poc_html(method, action_url, query_pairs=(), body_pairs=(),
     if inj:
         if '://' not in inj:
             origin = '%s://%s' % (parts.scheme or 'https',
-                                  parts.netloc or 'YOUR-LAB-ID.web-security-academy.net')
+                                  parts.netloc or 'YOUR-TARGET-ID.target.example')
             inj = origin + ('' if inj.startswith('/') else '/') + inj
         # Mount the CRLF Set-Cookie reflection line when a cookie to plant is given.
         cookie = (inject_cookie or '').strip()
@@ -2920,19 +2920,19 @@ def fuzz_gen_iprange(oct1, oct2, oct3, oct4):
     return out
 
 
-# Burp-style "Null payloads": an empty payload substitutes NOTHING at its
+# "Null payloads": an empty payload substitutes NOTHING at its
 # position, so the request is sent unchanged. Generating N of them repeats one
 # request N times (e.g. 5 failed logins per username to trip an account lock in
 # Cluster bomb). An empty string can't ride through the payload text box (blank
 # lines are skipped there like wordlist noise), so a null is carried as this
 # visible sentinel and turned back into '' at substitution time. The '\u00a7'
-# marker char (Burp's own) makes it unmistakable and unlikely to be a real
+# marker char makes it unmistakable and unlikely to be a real
 # payload.
 FUZZ_NULL_TOKEN = '\u00a7NULL\u00a7'
 
 
 def fuzz_gen_null(count):
-    """`count` Burp-style null (empty) payloads. Each substitutes NOTHING at its
+    """`count` null (empty) payloads. Each substitutes NOTHING at its
     position, so the request is sent `count` times unchanged \u2014 handy for
     repeating one request N times. Returns FUZZ_NULL_TOKEN sentinels (rendered
     empty at substitution); bounded by FUZZ_GEN_LIMIT. Raises ValueError on a

@@ -6,26 +6,36 @@
 # ─────────────────────────────────────────────
 # AI client
 # ─────────────────────────────────────────────
+# First words of the reference block the Wizard puts ahead of a question; the
+# Claude backend finds the block by it, to send it on resumed turns too.
+KB_HEAD = '(YOUR KNOWLEDGE'
+
+
 class KnowledgeBase:
-    """Loads the PortSwigger (Web Security Academy) knowledge base JSON — every
-    lab (description, hints, solution) plus the cheat-sheet payloads, built by
-    build-portswigger-data.py — and exposes a phase-agnostic module → section
-    view of its leaf markdown content (either shape works: flat
-    modules > sections, or nested phases > modules > categories). Serves a
-    compact topic index and a per-query relevant() search, injected as context
-    to ground the Wizard (chat + the Analyze actions). Parsed lazily on first
-    use."""
+    """What the Wizard knows about web security, as modules > sections of plain
+    text: the concept definitions (concepts.py) plus, from the bundled Tips data,
+    the theory of every topic, the cheat sheets and the worked techniques. The
+    text is cleaned of course / lab / vendor narration on load, so the AI learns
+    the subject itself instead of quoting where it was taught.
+
+    relevant() picks the sections that best match a question; index_text() lists
+    the topics. Parsed lazily on first use. A pinned `path` may also hold a ready
+    modules > sections (or phases > modules > categories) JSON."""
 
     # Bundled with the app (repo / install dir), so every install carries it.
-    BUNDLED = ('portswigger', 'portswigger_kb.json')
+    BUNDLED = ('mitmagick_tips.json',)
+    CONCEPTS = 'Core concepts'
+    TECHNIQUES = 'Worked techniques'
+    # How much a section counts in relevant(), by module (default 1).
+    MODULE_WEIGHT = {CONCEPTS: 1.5, TECHNIQUES: 0.6}
     # Categories that are labs / practical exercises rather than theory — dropped
-    # on load. (PortSwigger labs are their own modules, not a 'practice'
-    # category, so nothing in the shipped base is actually pruned.)
+    # on load (only ready-made JSON bases have it).
     EXCLUDE_CATEGORIES = {'practice'}
 
     def __init__(self, path=None):
-        """`path` pins the base (default: the bundled PortSwigger copy)."""
+        """`path` pins the base (default: the bundled Tips data)."""
         self.path = path or self._resolve_path()
+        self._pinned = bool(path)
         self._data = None
         self._loaded = False
         self.error = ''
@@ -42,14 +52,96 @@ class KnowledgeBase:
         self._loaded = True
         try:
             with open(self.path, encoding='utf-8') as f:
-                self._data = self._prune(json.load(f))
+                data = json.load(f)
+            if isinstance(data, dict) and 'categories' in data:
+                data = self._from_tips(data)
+            self._data = self._prune(data)
             self.error = '' if self.available() else 'empty knowledge base'
             dbg_ok('knowledge base loaded', cat='ai',
                    modules=len(self._module_dicts()), ok=self.available())
         except Exception as e:
             dbg_exc('loading knowledge base', cat='ai', path=self.path)
-            self._data = None
+            # the built-in definitions still work without the data file
+            self._data = None if self._pinned else {
+                'modules': [self._concepts_module()]}
             self.error = str(e)
+
+    # ── building the base from the Tips data ────────────────────────────
+    # Vendor hosts and names inside payloads → neutral ones.
+    _HOSTS = ((re.compile(r'(?i)(?:[\w-]+\.)*web-security-academy\.net'),
+               'target.example'),
+              (re.compile(r'(?i)(?:[\w-]+\.)*portswigger(?:-labs)?\.net'),
+               'attacker.example'),
+              (re.compile(r'(?i)the web security academy'), 'Example site'),
+              (re.compile(r'(?i)(?<="iss": ")portswigger'), 'example'))
+    _LAB_TAG = re.compile(r'\s+LABS?\b')
+    # A sentence that talks about the course instead of the subject.
+    _NARRATION = re.compile(
+        r'(?i)portswigger|\bacademy\b|\blabs?\b|learning path|\btwitter\b'
+        r"|in this (?:section|topic|module),? (?:we|you)|^\W*solution\W*$")
+    _SENTENCE = re.compile(r'(?<=[.!?:])\s+(?=[A-Z*`"\'(])')
+
+    @classmethod
+    def _clean(cls, text, code=False):
+        """`text` without vendor hosts and (prose only) course narration."""
+        for rx, host in cls._HOSTS:
+            text = rx.sub(host, text)
+        if code:
+            return text
+        text = cls._LAB_TAG.sub('', text)
+        if not cls._NARRATION.search(text):
+            return text
+        return ' '.join(s for s in cls._SENTENCE.split(text)
+                        if not cls._NARRATION.search(s)).strip()
+
+    @classmethod
+    def _page_text(cls, item):
+        """One Tips page as plain text (see tips.py for the block format)."""
+        out = []
+        for b in item.get('blocks') or []:
+            kind = b.get('k')
+            if kind == 'code':
+                out.append(cls._clean(''.join(
+                    seg[0] for seg in b.get('seg') or [] if seg), code=True))
+            elif kind == 'row':
+                cells = [cls._clean(str(c)) for c in b.get('cells') or []]
+                out.append(' | '.join(c for c in cells if c))
+            else:
+                line = cls._clean(b.get('s') or '')
+                out.append('- ' + line if line and kind == 'li' else line)
+        return '\n'.join(ln for ln in out if ln.strip())
+
+    @classmethod
+    def _concepts_module(cls):
+        return {'module': cls.CONCEPTS, 'sections': [
+            {'title': title, 'aliases': aliases, 'content': text}
+            for title, aliases, text in WEB_CONCEPTS]}
+
+    @classmethod
+    def _from_tips(cls, data):
+        """The Tips data as modules > sections, the concept definitions first.
+        A page repeated under several topics is kept once."""
+        mods, seen = [cls._concepts_module()], set()
+        for cat in data.get('categories') or []:
+            name = cat.get('title', '')
+            secs = []
+            for sub in cat.get('subcategories') or []:
+                for item in sub.get('items') or []:
+                    if cls._NARRATION.search(item.get('title') or ''):
+                        continue                # a page about the course
+                    text = cls._page_text(item)
+                    if len(text) < 40 or text in seen:
+                        continue
+                    seen.add(text)
+                    title = re.sub(r'\s+- Continued$', '',
+                                   item.get('title') or sub.get('title', ''))
+                    if name == 'Cheat sheets':      # its topic is the sub's
+                        title = '%s: %s' % (sub.get('title', ''), title)
+                    secs.append({'title': title, 'content': text})
+            if secs:
+                mods.append({'module': cls.TECHNIQUES if name == 'Examples'
+                             else name, 'sections': secs})
+        return {'modules': mods}
 
     def _prune(self, data):
         """Strip lab/practical-exercise sections (those in EXCLUDE_CATEGORIES),
@@ -142,19 +234,14 @@ class KnowledgeBase:
 
     # ── AI grounding ────────────────────────────────────────────────────
     def index_text(self, cap=1500):
-        """A compact index of the modules the knowledge base covers (with their
-        section counts), injected as model context so the AI knows what it can
-        draw on. The content itself reaches the model through relevant()."""
+        """The topics the knowledge base covers, in one line. The content itself
+        reaches the model through relevant()."""
         if not self.available():
             return ''
         if self._index_cache is None:
-            meta = self.data.get('metadata', {})
-            lines = ["Web-pentest knowledge base (" + meta.get('source', '')
-                     + "). Modules (sections):"]
-            lines.append('; '.join(
-                '%s (%d)' % (m.get('module', ''), len(self._sections_of(m)))
-                for m in self._module_dicts()))
-            self._index_cache = '\n'.join(lines)
+            self._index_cache = 'Topics you know: ' + '; '.join(
+                n for n in self.module_names()
+                if n not in (self.CONCEPTS, self.TECHNIQUES, 'Cheat sheets'))
         return self._index_cache[:cap]
 
     _STOP = frozenset((
@@ -162,16 +249,27 @@ class KnowledgeBase:
         'have does into about which when where why who use using used its it\'s '
         'any all get got give show tell me my our your there their then than '
         'them they would could should will just like some more most also only '
-        'please test tests testing node nodes').split())
+        'please test tests testing node nodes hello hey thanks thank').split())
 
     @classmethod
     def _terms(cls, text):
-        return [w for w in re.findall(r'[a-z0-9][a-z0-9_+-]{2,}',
-                                      (text or '').lower())
+        """Search terms of `text`: words of 3+ characters, plurals folded."""
+        return [w[:-1] if len(w) > 4 and w.endswith('s')
+                and not w.endswith(('ss', 'us', 'is')) else w
+                for w in re.findall(r'[a-z0-9][a-z0-9_+-]{2,}',
+                                    (text or '').lower())
                 if w not in cls._STOP]
 
+    # A question about what something IS, rather than how to do it.
+    _DEFINITION = re.compile(
+        r"(?i)^\W*(?:(?:hi|hello|hey|ok|so|and|please)\W+)*(?:(?:can|could) you )?"
+        r"(?:what(?:'s| is| are| does)\b|whats\b|define\b|explain\b|describe\b"
+        r"|meaning of\b|tell me (?:about|what)\b|difference between\b"
+        r"|why (?:is|are|does|do)\b|how (?:does|do) (?!i\b|we\b|you\b))")
+
     def _search_index(self):
-        """Per section: (module, title, content, title terms, content terms)."""
+        """Per section: (module, title, content, title terms, content terms,
+        phrase pattern of the names it goes by — concepts only, else None)."""
         if self._search_cache is None:
             idx = []
             for m in self._module_dicts():
@@ -179,43 +277,55 @@ class KnowledgeBase:
                 for c in self._sections_of(m):
                     title = self._sec_title(c)
                     content = c.get('content', '') or ''
-                    idx.append((mod, title, content,
-                                set(self._terms(mod + ' ' + title)),
-                                set(self._terms(content))))
+                    aliases = c.get('aliases') or ''
+                    names = [title] + [a.strip() for a in aliases.split(',')
+                                       if a.strip()]
+                    rx = re.compile(r'(?i)(?<![\w-])(?:%s)(?:e?s)?(?![\w-])'
+                                    % '|'.join(map(re.escape, names))) \
+                        if aliases else None
+                    head = title + ' ' + aliases if aliases \
+                        else mod + ' ' + title
+                    idx.append((mod, title, content, set(self._terms(head)),
+                                set(self._terms(content)), rx))
             self._search_cache = idx
         return self._search_cache
 
-    def relevant(self, query, k=3, budget=3000):
-        """The knowledge-base sections that best match `query` (keyword overlap:
-        a title/module hit outweighs a content hit; rarer terms weigh more), as
-        one text block of at most `budget` characters — each section headed by
-        its module and title, cut to its share. '' when nothing matches."""
+    def relevant(self, query, k=4, budget=3200):
+        """The sections that best match `query`, as one text block of about
+        `budget` characters, each headed by its title. Keyword overlap: a title
+        hit outweighs a content hit, rarer terms weigh more, and a concept the
+        query names outright is boosted. A definition question never gets a
+        worked technique. '' when nothing matches."""
         if not self.available():
             return ''
-        terms = set(self._terms((query or '')[:4000]))
-        if not terms:
-            return ''
+        query = (query or '')[:4000]
+        terms = set(self._terms(query))
         idx = self._search_index()
         n = len(idx) or 1
         df = {t: sum(1 for e in idx if t in e[3] or t in e[4]) for t in terms}
         weight = {t: math.log(1 + n / (1 + df[t])) for t in terms if df[t]}
+        define = bool(self._DEFINITION.search(query))
         scored = []
-        for mod, title, content, tt, ct in idx:
+        for mod, title, content, tt, ct, rx in idx:
+            if define and mod == self.TECHNIQUES:
+                continue
             sc = sum(w * (3 if t in tt else 1) for t, w in weight.items()
                      if t in tt or t in ct)
+            if rx is not None and rx.search(query):
+                sc = 2 * sc + 5
             if sc > 0:
-                scored.append((sc, mod, title, content))
+                scored.append((sc * self.MODULE_WEIGHT.get(mod, 1),
+                               title, content))
         scored.sort(key=lambda r: -r[0])
         top = scored[:k]
-        if not top:
-            return ''
-        share = max(400, budget // len(top))
-        parts = []
-        for _sc, mod, title, content in top:
+        parts, left = [], budget
+        for i, (_sc, title, content) in enumerate(top):
+            share = max(300, left // (len(top) - i))    # unused room moves on
             body = content.strip()
             if len(body) > share:
                 body = body[:share].rsplit(' ', 1)[0] + ' …'
-            parts.append('### %s — %s\n%s' % (mod, title, body))
+            left -= len(body)
+            parts.append('### %s\n%s' % (title, body))
         return '\n\n'.join(parts)[:budget + 200]
 
 
@@ -234,8 +344,8 @@ class ollama:
         self.temperature = temperature
         self.top_p = top_p
         self.num_ctx = num_ctx
-        # Shared PortSwigger knowledge base — its compact topic index grounds the Wizard
-        # (chat + the Analyze actions). Parsed lazily on first use (large file).
+        # The web-security knowledge base behind the Wizard (chat + the Analyze
+        # actions). Parsed lazily on first use (large file).
         self.kb = KnowledgeBase()
 
     def _client(self):
@@ -1656,8 +1766,8 @@ class claude_cli:
     Persistence maps the Wizard's stateless message list onto the CLI's stateful
     session: the FIRST turn seeds the session with all prior context (the
     knowledge-base grounding, the distilled memory, any reloaded history) ahead
-    of the question; every turn after sends only the new question and lets
-    --resume supply the rest."""
+    of the question; every turn after sends only the new question, with the
+    knowledge that matches it, and lets --resume supply the rest."""
 
     EXE = 'claude'
 
@@ -1669,7 +1779,7 @@ class claude_cli:
         rebuilding the client (a Manage AI change) starts a new session."""
         self.model = model or 'default'
         self.temperature = temperature      # unused by the CLI; kept for parity
-        # Same PortSwigger grounding object the Ollama backend exposes, so
+        # Same knowledge base the Ollama backend exposes, so
         # the Wizard's chat and Analyze actions are grounded identically.
         self.kb = KnowledgeBase()
         self.session_id = session_id or str(uuid.uuid4())
@@ -1688,8 +1798,8 @@ class claude_cli:
         """The text to send THIS turn. The current question is the last `user`
         message. On the first turn everything before it (KB grounding, memory,
         any reloaded history — the system message excepted) is flattened in ahead
-        of it to seed the session; later turns send the question alone, since
-        --resume already carries the rest."""
+        of it to seed the session; later turns send the question with only the
+        knowledge that matches it, since --resume already carries the rest."""
         msgs = list(messages or [])
         idx = -1
         for i, m in enumerate(msgs):
@@ -1697,7 +1807,10 @@ class claude_cli:
                 idx = i
         question = ((msgs[idx].get('content') if idx >= 0 else '') or '').strip()
         if self._started:
-            return question
+            notes = [m['content'] for m in msgs[:max(idx, 0)]
+                     if m.get('role') == 'user'
+                     and (m.get('content') or '').startswith(KB_HEAD)]
+            return '\n\n'.join(notes[:1] + [question]).strip()
         seed = []
         for m in msgs[:idx if idx >= 0 else len(msgs)]:
             role, c = m.get('role'), (m.get('content') or '').strip()

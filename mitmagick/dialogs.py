@@ -46,7 +46,7 @@ def _csrf_arg(enabled):
 # ─────────────────────────────────────────────
 # Settings dialog
 # ─────────────────────────────────────────────
-APP_VERSION = '1.1.5'    # shown in Settings ▸ About next to the name
+APP_VERSION = '1.1.6'    # shown in Settings ▸ About next to the name
 
 # Settings ▸ Change log: (version, one line per new feature / fix) for every
 # published version. Add the new version's lines here when publishing it; the
@@ -90,6 +90,17 @@ CHANGELOG = (
         'Install warns when Ollama is too old for the model',
         '(O) models look in 5 Hugging Face repos instead of 3',
         "Chat says what to do when Ollama can't load a model",
+    )),
+    ('1.1.6', (
+        'Wizard knowledge base now teaches web-security concepts directly '
+        'instead of narrating a third-party training course and its labs',
+        'Every Burp Suite / PortSwigger / Web Security Academy brand and '
+        'product mention removed from the knowledge base, Tips, cheat sheets, '
+        'examples, README and code comments, each replaced with its MitMagick '
+        'equivalent',
+        'OAST Collaborator feature renamed to Servitor everywhere, including '
+        'the fuzzer token (§COLLAB§ → §SERV§); saved settings are migrated '
+        'automatically',
     )),
 )
 
@@ -612,6 +623,11 @@ class SettingsDialog(_SettingsPopup):
             tk.Label(page, text='•  ' + tool, bg=C['bg'], fg=C['black'],
                      font=C['font']).grid(row=3 + row, column=col, sticky='w',
                                           padx=(8, 0) if col == 0 else (24, 0))
+        # Attribution for the bundled learning material (Tips / Cheat sheets /
+        # Examples), under the tools list, spanning both columns.
+        tk.Label(page, text='Tips, Cheat Sheets and Examples from BurpSuite Academy',
+                 bg=C['bg'], fg=C['black'], font=C['font']).grid(
+            row=3 + per_col, column=0, columnspan=2, sticky='w', pady=(12, 0))
 
     def _gather(self) -> dict:
         """The Global + Interface tab keys."""
@@ -4370,7 +4386,7 @@ class _FuzzGenDialog(ModalToplevel):
                      'Longest combination length to generate; blank means 1. '
                      'Example: 2')]
         elif kind == 'null':
-            # Burp-style null payloads: just how many empty payloads to emit.
+            # Null payloads: just how many empty payloads to emit.
             # No dropdowns; one Count field drives fuzz_gen_null.
             spec = [('Count:', 'count', '',
                      'How many empty (null) payloads to generate \u2014 the '
@@ -4615,9 +4631,9 @@ class _FuzzGenDialog(ModalToplevel):
 # (no bare §FUZZ§ / §SIGN§). Shared by the module-level signer and the dialog.
 _FUZZ_MARK_RE = re.compile(r'§FUZZ(\d+)§')
 _SIGN_MARK_RE = re.compile(r'§SIGN(\d+)§')
-# §COLLABn§ — each expands to a FRESH collaborator (OAST) host per iteration, so
+# §SERVn§ — each expands to a FRESH Servitor (OAST) host per iteration, so
 # an out-of-band callback correlates back to the exact request (see oast.py).
-_COLLAB_MARK_RE = re.compile(r'§COLLAB(\d+)§')
+_SERVITOR_MARK_RE = re.compile(r'§SERV(\d+)§')
 
 
 def _sign_request(raw_req, combo, fv, positions, marker_sets, pos_chain, pos_enc):
@@ -5192,7 +5208,7 @@ class FuzzerDialog(ModalToplevel):
         #    editor edits); Insert position / Clear at the far right. No "Payloads"
         #    / "Edit position" labels — the dropdown's own label names the position.
         # ── Row 1: the FUZZn ▾ position selector, then Load Wordlist and the three
-        #    Insert markers (§FUZZ§ / §SIGN§ / §COLLAB§), with Clear pinned
+        #    Insert markers (§FUZZ§ / §SIGN§ / §SERV§), with Clear pinned
         #    far right (the gap between is intentional). All width 15 so they line
         #    up with the dropdowns below.
         ptop = tk.Frame(wrap, bg=C['bg'])
@@ -5203,17 +5219,17 @@ class FuzzerDialog(ModalToplevel):
         self.pos_btn.pack(side='left')
         Btn(ptop, text='Load Wordlist…', width=15,
             command=self._load_wordlist).pack(side='left', padx=(6, 0))
-        # Insert the §FUZZ§ / §SIGN§ / §COLLAB§ markers at the caret.
+        # Insert the §FUZZ§ / §SIGN§ / §SERV§ markers at the caret.
         Btn(ptop, text='Insert §FUZZ§', width=15,
             command=self._insert_marker).pack(side='left', padx=(6, 0))
         self.sign_mark_btn = Btn(ptop, text='Insert §SIGN§', width=15,
                                  command=self._insert_sign_marker)
         self.sign_mark_btn.pack(side='left', padx=(6, 0))
-        # §COLLAB§ — each send mints a fresh collaborator (OAST) host here, so a
+        # §SERV§ — each send mints a fresh Servitor (OAST) host here, so a
         # blind out-of-band callback ties back to the request.
-        self.collab_mark_btn = Btn(ptop, text='Insert §COLLAB§', width=15,
-                                   command=self._insert_collab_marker)
-        self.collab_mark_btn.pack(side='left', padx=(6, 0))
+        self.servitor_mark_btn = Btn(ptop, text='Insert §SERV§', width=15,
+                                   command=self._insert_servitor_marker)
+        self.servitor_mark_btn.pack(side='left', padx=(6, 0))
         # Right stack: "Clear positions" (strip every inserted marker from the
         # request) above a same-width "Clear" that empties the active position's
         # wordlist. Row 2's "Clear" is packed below (in gpf) so they line up.
@@ -5221,12 +5237,12 @@ class FuzzerDialog(ModalToplevel):
                        command=self._clear_positions)
         _clr_pos.pack(side='right', padx=2)
         attach_tooltip(_clr_pos, 'Remove every inserted §FUZZ§ / §SIGN§ / '
-                                 '§COLLAB§ position from the request.')
+                                 '§SERV§ position from the request.')
 
         # ── Row 2: Modes ▾ (intensity + attack mode), Payload Generators ▾ and
         #    Processors ▾ for the active position, then Signing mode (opens the
         #    companion Sign window whose artifact replaces §SIGN§) and the
-        #    Collaborator. All width 15 so they line up with row 1.
+        #    Servitor. All width 15 so they line up with row 1.
         gpf = tk.Frame(wrap, bg=C['bg'])
         gpf.pack(fill='x', pady=(2, 0))
         self.mode_btn = scroll_menu(gpf, 'Modes', self._mode_items, width=15)
@@ -5239,13 +5255,13 @@ class FuzzerDialog(ModalToplevel):
         self.sign_btn = Btn(gpf, text='Signing mode', width=15,
                             command=self._open_sign)
         self.sign_btn.pack(side='left', padx=(6, 0))
-        # Dedicated button: open the Collaborator to create/manage the OAST
-        # domains §COLLAB§ mints payloads from (and watch the callbacks).
+        # Dedicated button: open the Servitor to create/manage the OAST
+        # domains §SERV§ mints payloads from (and watch the callbacks).
         _cbtn = Btn(gpf, text='Servitor', width=15,
-                    command=self._gen_collab_domains)
+                    command=self._gen_servitor_domains)
         _cbtn.pack(side='left', padx=(6, 0))
         attach_tooltip(_cbtn, 'Generate / manage Servitor (OAST) domains — '
-                              'opens the Servitor, where §COLLAB§ payload '
+                              'opens the Servitor, where §SERV§ payload '
                               'hosts are minted and their callbacks are read.')
         # Same-width "Clear" directly under "Clear positions": empties the active
         # position's wordlist (payload list) only.
@@ -5873,19 +5889,19 @@ class FuzzerDialog(ModalToplevel):
         except tk.TclError:
             editor.insert('end', marker)
 
-    def _collab_positions(self):
-        """Sorted unique §COLLABn§ numbers present in the request template."""
+    def _servitor_positions(self):
+        """Sorted unique §SERVn§ numbers present in the request template."""
         return sorted({int(m.group(1))
-                       for m in self._COLLAB_RE.finditer(self._template())})
+                       for m in self._SERVITOR_RE.finditer(self._template())})
 
-    def _insert_collab_marker(self):
-        """Drop the next free numbered §COLLABn§ placeholder at the caret (the
-        'Insert §COLLAB§' button). Each send mints a fresh OAST host here."""
-        used = set(self._collab_positions())
+    def _insert_servitor_marker(self):
+        """Drop the next free numbered §SERVn§ placeholder at the caret (the
+        'Insert §SERV§' button). Each send mints a fresh OAST host here."""
+        used = set(self._servitor_positions())
         n = 1
         while n in used:
             n += 1
-        marker = '§COLLAB%d§' % n
+        marker = '§SERV%d§' % n
         editor = self._active_editor()
         if editor not in (self.req_txt, self.body_txt):
             editor = self.req_txt
@@ -5894,9 +5910,9 @@ class FuzzerDialog(ModalToplevel):
         except tk.TclError:
             editor.insert('end', marker)
 
-    def _gen_collab_domains(self):
-        """Open the Collaborator (OAST) popup to create/manage payload domains."""
-        open_collaborator(self._root())
+    def _gen_servitor_domains(self):
+        """Open the Servitor (OAST) popup to create/manage payload domains."""
+        open_servitor(self._root())
 
     def _insert_sign_position(self):
         """Insert the next free §FUZZn§ marker into the last-focused Sign box
@@ -6099,7 +6115,7 @@ class FuzzerDialog(ModalToplevel):
     # ── fuzz positions ──────────────────────────────────────────────
     _MARK_RE = _FUZZ_MARK_RE        # §FUZZn§ only — bare §FUZZ§ is not a marker
     _SIGN_RE = _SIGN_MARK_RE        # §SIGNn§ only — bare §SIGN§ is not a marker
-    _COLLAB_RE = _COLLAB_MARK_RE    # §COLLABn§ only — bare §COLLAB§ is not a marker
+    _SERVITOR_RE = _SERVITOR_MARK_RE    # §SERVn§ only — bare §SERV§ is not a marker
 
     @staticmethod
     def _marker_strings(n):
@@ -6300,10 +6316,10 @@ class FuzzerDialog(ModalToplevel):
 
     def _clear_positions(self):
         """Remove ALL inserted positions — strip every §FUZZn§ / §SIGNn§ /
-        §COLLABn§ marker from the request headers and body editors — and drop
+        §SERVn§ marker from the request headers and body editors — and drop
         their stored payload lists. The templates keep everything else intact."""
         def _strip(text):
-            for rx in (_FUZZ_MARK_RE, _SIGN_MARK_RE, _COLLAB_MARK_RE):
+            for rx in (_FUZZ_MARK_RE, _SIGN_MARK_RE, _SERVITOR_MARK_RE):
                 text = rx.sub('', text)
             return text
         self.req_txt.set_content(
@@ -6637,7 +6653,7 @@ class FuzzerDialog(ModalToplevel):
 
         def _sub_combo(idx, combo):
             """Substitute one payload combo into the template exactly as the
-            sequential loop does (processors/encode → Collaborator mint → Sign),
+            sequential loop does (processors/encode → Servitor mint → Sign),
             returning the full raw request string, or None to skip it (a signing
             error). Shared by the sequential and parallel paths."""
             raw_req = template
@@ -6646,12 +6662,12 @@ class FuzzerDialog(ModalToplevel):
                 value = _encode_value(value, pos_enc.get(pos, ''))
                 for mk in marks:
                     raw_req = raw_req.replace(mk, value)
-            if _COLLAB_MARK_RE.search(raw_req):
+            if _SERVITOR_MARK_RE.search(raw_req):
                 try:
-                    _ctok, _chost = collab_server().mint()
-                    collab_register(_ctok, 'Fuzzer #%d: %s'
+                    _ctok, _chost = servitor_server().mint()
+                    servitor_register(_ctok, 'Fuzzer #%d: %s'
                                     % (idx, ' | '.join(combo)))
-                    raw_req = _COLLAB_MARK_RE.sub(lambda _m: _chost, raw_req)
+                    raw_req = _SERVITOR_MARK_RE.sub(lambda _m: _chost, raw_req)
                 except Exception:
                     pass
             if sign_fields is not None:
@@ -6803,15 +6819,15 @@ class FuzzerDialog(ModalToplevel):
                     value = _encode_value(value, pos_enc.get(pos, ''))
                     for mk in marks:
                         raw_req = raw_req.replace(mk, value)
-                # Collaborator: mint a fresh OAST host per iteration at every
-                # §COLLABn§ and register the token → this request, so an out-of-
-                # band callback correlates back to it in the Collaborator popup.
-                if _COLLAB_MARK_RE.search(raw_req):
+                # Servitor: mint a fresh OAST host per iteration at every
+                # §SERVn§ and register the token → this request, so an out-of-
+                # band callback correlates back to it in the Servitor popup.
+                if _SERVITOR_MARK_RE.search(raw_req):
                     try:
-                        _ctok, _chost = collab_server().mint()
-                        collab_register(_ctok, 'Fuzzer #%d: %s'
+                        _ctok, _chost = servitor_server().mint()
+                        servitor_register(_ctok, 'Fuzzer #%d: %s'
                                         % (idx, ' | '.join(combo)))
-                        raw_req = _COLLAB_MARK_RE.sub(lambda _m: _chost, raw_req)
+                        raw_req = _SERVITOR_MARK_RE.sub(lambda _m: _chost, raw_req)
                     except Exception:
                         pass
                 # Signing: build the artifact from the Sign fields (positions

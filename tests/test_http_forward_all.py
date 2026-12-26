@@ -2,8 +2,8 @@
 
 Backend (InterceptProxy, real controller, flows gated on worker threads):
   • resolve('forward_all') releases the shown flow (with its edits) AND flushes
-    every queued flow as-is (none dropped), then turns interception OFF — OWASP
-    ZAP's "Continue" / Burp's "Intercept off". No timer, no navigation heuristic,
+    every queued flow as-is (none dropped), then turns interception OFF — an
+    intercepting proxy's "intercept off". No timer, no navigation heuristic,
     no auto re-arm;
   • with interception off every later flow passes straight through;
   • set_intercept(True) re-arms manually — the next request is held again;
@@ -82,7 +82,7 @@ class ForwardAllBackend(unittest.TestCase):
 
     def test_forward_all_forwards_queue_and_turns_intercept_off(self):
         # Forward all = release the shown flow + everything queued (none dropped),
-        # then interception goes OFF (OWASP ZAP "Continue" / Burp "Intercept off").
+        # then interception goes OFF (an intercepting proxy's "intercept off").
         flows = self._hold_three()
         self.assertIs(self.ctrl.intercept, True)
         self.ctrl.resolve('forward_all')
@@ -119,9 +119,9 @@ class ForwardAllBackend(unittest.TestCase):
         self.assertEqual(list(self.ctrl._pending), [])
 
     def test_reenabling_intercept_holds_again(self):
-        # The manual re-arm (the Burp/ZAP way): after forward_all turns it off,
-        # switching Intercept back on traps the next request — the PortSwigger
-        # fetch login (Sec-Fetch-Dest: empty) included.
+        # The manual re-arm (the intercepting-proxy way): after forward_all turns
+        # it off, switching Intercept back on traps the next request — the
+        # browser's own fetch login (Sec-Fetch-Dest: empty) included.
         f = _flow('/login', NAV)
         self._gate('arm', f)
         self._held(1)

@@ -1,5 +1,5 @@
 """Options ▾ ▸ View ▸ Columns ▸ — a checkbox per table column (ticked = shown)
-in the Fuzzer, Proxy History and Collaborator tables. Toggling a column shows /
+in the Fuzzer, Proxy History and Servitor tables. Toggling a column shows /
 hides it via the Treeview's displaycolumns; the last visible column can't be
 hidden.
 """
@@ -113,9 +113,9 @@ class History(_Mixin, unittest.TestCase):
 
 
 @unittest.skipIf(_root is None, 'no display')
-class Collaborator(_Mixin, unittest.TestCase):
+class Servitor(_Mixin, unittest.TestCase):
     def setUp(self):
-        self.d = R.CollaboratorDialog(_root)
+        self.d = R.ServitorDialog(_root)
         self.d.update()
         self.addCleanup(settle)
         self.addCleanup(lambda: self.d.winfo_exists() and self.d._on_close())
