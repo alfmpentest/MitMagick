@@ -329,6 +329,149 @@ class KnowledgeBase:
         return '\n\n'.join(parts)[:budget + 200]
 
 
+# ── the Wizard "model file": persona + MitMagick operating manual ──
+# A plain-text file bundled with the app, applied as the leading `system`
+# message to EVERY backend, so any model — a raw local GGUF or the Claude CLI —
+# guides the operator through MitMagick's real UI. Retune it by editing the
+# file; no rebuild needed.
+WIZARD_MODEL_FILE = 'mitmagick_wizard.md'
+_WIZARD_SYSTEM_CACHE = [None]
+
+
+def wizard_system_prompt():
+    """The Wizard model file (WIZARD_MODEL_FILE) as the system prompt: its
+    leading maintainer note — everything up to and including the first '---'
+    rule — is stripped, so only the persona reaches the model. '' when the file
+    is missing. Read once and cached (reset _WIZARD_SYSTEM_CACHE[0] to reload)."""
+    if _WIZARD_SYSTEM_CACHE[0] is not None:
+        return _WIZARD_SYSTEM_CACHE[0]
+    try:
+        with open(resource_path(WIZARD_MODEL_FILE), encoding='utf-8') as f:
+            text = f.read()
+    except Exception:
+        dbg_exc('loading wizard model file', cat='ai')
+        _WIZARD_SYSTEM_CACHE[0] = ''
+        return ''
+    lines = text.splitlines()
+    for i, ln in enumerate(lines):
+        if ln.strip() == '---':                 # drop the note before it
+            text = '\n'.join(lines[i + 1:])
+            break
+    _WIZARD_SYSTEM_CACHE[0] = text.strip()
+    return _WIZARD_SYSTEM_CACHE[0]
+
+
+class TipsKnowledge:
+    """MitMagick's own worked **Examples** (step-by-step attack walkthroughs in
+    MitMagick's UI) and **Cheat sheets** (quick payload references), as flat
+    pages, used to ground the Wizard in how each technique is actually carried
+    out inside MitMagick. Loaded lazily from the bundled Tips data; relevant()
+    returns the pages that best match a question, each headed by its category
+    and title. The text is de-branded on load (KnowledgeBase._clean), so no
+    third-party course/tool name reaches the model."""
+
+    CATEGORIES = ('Examples', 'Cheat sheets')
+    _BUNDLED = 'mitmagick_tips.json'
+    _CONTINUED = re.compile(r'\s+- Continued$')
+
+    def __init__(self, path=None):
+        """`path` pins the Tips data file (default: the bundled one)."""
+        self.path = path or resource_path(self._BUNDLED)
+        self._pages = []            # (category, title, text)
+        self._loaded = False
+        self._index = None
+
+    @classmethod
+    def _page_text(cls, item):
+        """One Tips page flattened to plain text (see KnowledgeBase for the
+        block format: 'p'/'li' prose, 'code' segments, 'row' cells)."""
+        return KnowledgeBase._page_text(item)
+
+    def _load(self):
+        if self._loaded:
+            return
+        self._loaded = True
+        try:
+            with open(self.path, encoding='utf-8') as f:
+                data = json.load(f)
+        except Exception:
+            dbg_exc('loading tips knowledge', cat='ai', path=self.path)
+            return
+        cats = {c.get('title'): c for c in data.get('categories') or []}
+        seen = set()
+        for name in self.CATEGORIES:
+            cat = cats.get(name)
+            if not cat:
+                continue
+            for sub in cat.get('subcategories') or []:
+                for item in sub.get('items') or []:
+                    text = self._page_text(item)
+                    if len(text) < 40 or text in seen:
+                        continue
+                    seen.add(text)
+                    title = self._CONTINUED.sub(
+                        '', item.get('title') or sub.get('title', ''))
+                    if name == 'Cheat sheets':      # its topic is the sub's
+                        title = '%s: %s' % (sub.get('title', ''), title)
+                    self._pages.append((name, title, text))
+        dbg_ok('tips knowledge loaded', cat='ai', pages=len(self._pages))
+
+    def available(self):
+        self._load()
+        return bool(self._pages)
+
+    def index_text(self, cap=600):
+        """One short line naming what the Tips knowledge covers; '' when
+        unavailable. The content itself reaches the model through relevant()."""
+        if not self.available():
+            return ''
+        return ("MitMagick Examples (worked, step-by-step attack walkthroughs in "
+                "MitMagick's own UI) and Cheat sheets (quick payload references) "
+                "you can draw on, covering the OWASP web-security topics.")[:cap]
+
+    def _search_index(self):
+        if self._index is None:
+            self._index = [
+                (cat, title, text, set(KnowledgeBase._terms(title)),
+                 set(KnowledgeBase._terms(text)))
+                for cat, title, text in self._pages]
+        return self._index
+
+    def relevant(self, query, k=4, budget=3000):
+        """The pages that best match `query`, as one text block of about
+        `budget` characters, each headed by '### <category> — <title>'. Keyword
+        overlap, a title hit outweighing a content hit, rarer terms weighing
+        more. '' when the query is empty or nothing matches."""
+        if not self.available():
+            return ''
+        terms = set(KnowledgeBase._terms((query or '')[:4000]))
+        if not terms:
+            return ''
+        idx = self._search_index()
+        n = len(idx) or 1
+        df = {t: sum(1 for e in idx if t in e[3] or t in e[4]) for t in terms}
+        weight = {t: math.log(1 + n / (1 + df[t])) for t in terms if df.get(t)}
+        scored = []
+        for cat, title, text, tt, ct in idx:
+            sc = sum(w * (3 if t in tt else 1) for t, w in weight.items()
+                     if t in tt or t in ct)
+            if sc > 0:
+                scored.append((sc, cat, title, text))
+        if not scored:
+            return ''
+        scored.sort(key=lambda r: -r[0])
+        top = scored[:k]
+        parts, left = [], budget
+        for i, (_sc, cat, title, text) in enumerate(top):
+            share = max(300, left // (len(top) - i))
+            body = text.strip()
+            if len(body) > share:
+                body = body[:share].rsplit(' ', 1)[0] + ' …'
+            left -= len(body)
+            parts.append('### %s — %s\n%s' % (cat, title, body))
+        return '\n\n'.join(parts)[:budget + 200]
+
+
 class ollama:
     """Ollama client: holds the model/host/temperature config and makes the
     chat requests, returning the model's text output. (Named per the project's
@@ -347,6 +490,9 @@ class ollama:
         # The web-security knowledge base behind the Wizard (chat + the Analyze
         # actions). Parsed lazily on first use (large file).
         self.kb = KnowledgeBase()
+        # MitMagick's own Examples + Cheat sheets, to ground answers in the app's
+        # real UI alongside the concept knowledge base.
+        self.tips_kb = TipsKnowledge()
 
     def _client(self):
         """The Ollama client to use: a host-bound Client when a host is
@@ -1031,17 +1177,46 @@ def gguf_fit(size_gb, hw):
     return 'no'
 
 
-# Row marks in the install list: fits the GPU / needs CPU offload / too big.
+# Row marks in the install list: fits the GPU / needs CPU offload / too big /
+# (Strata only) too big to hold but runs with the experts streamed off the SSD.
 GGUF_FIT_MARK = {'gpu': '✓', 'offload': '◐', 'no': '✗'}
+GGUF_SSD_MARK = '◔'
+
+# A Mixture-of-Experts GGUF names its active parameter count as an -A<N>B tag
+# (Qwen4-35B-A3B → 3 B active, gpt-oss-20b-A3.6B → 3.6 B). Only those weights
+# are touched per token, so Strata can keep the rest on the SSD.
+_GGUF_ACTIVE_RE = re.compile(r'-A(\d+(?:\.\d+)?)B', re.I)
 
 
-def gguf_label(name, params=None, quant=None, hw=None):
+def gguf_active_params(name):
+    """The active parameter count of an MoE model from its name's -A<N>B tag
+    (e.g. 3e9 for 'Qwen4-35B-A3B'), or None for a dense model (no tag)."""
+    m = _GGUF_ACTIVE_RE.search(name or '')
+    return float(m.group(1)) * 1e9 if m else None
+
+
+def gguf_runs_from_ssd(name, quant, hw):
+    """True when `name` is an MoE model whose active weights fit in VRAM + RAM
+    at `quant`: too big to hold whole, but Strata can run it by streaming the
+    idle experts off the SSD (slow, but it loads)."""
+    active = gguf_active_params(name)
+    if not active:
+        return False
+    return gguf_fit(gguf_size_gb(active, quant), hw) not in (None, 'no')
+
+
+def gguf_label(name, params=None, quant=None, hw=None, engine=None):
     """An install-list row: '✓ 5.1 GB · Qwen3-8B' (mark + estimated size at
-    `quant`, then the model), or the bare name when its size is unknown."""
+    `quant`, then the model), or the bare name when its size is unknown. On the
+    Strata engine an MoE model that is too big to hold whole but whose active
+    weights fit (gguf_runs_from_ssd) is marked '◔' instead of '✗'."""
     size = gguf_size_gb(params, quant)
     if size is None:
         return name
-    mark = GGUF_FIT_MARK.get(gguf_fit(size, hw), '')
+    fit = gguf_fit(size, hw)
+    mark = GGUF_FIT_MARK.get(fit, '')
+    if fit == 'no' and engine == 'strata' and gguf_runs_from_ssd(name, quant, hw):
+        mark = GGUF_SSD_MARK
     return '%s%s GB · %s' % (mark + ' ' if mark else '',
                              ('%.1f' % size) if size < 10 else '%.0f' % size,
                              name)
@@ -1057,7 +1232,8 @@ ABLITERATED_TAG = ' (O)'
 NUM_CTX_STEPS = (2048, 4096, 8192, 16384, 32768, 65536, 131072)
 
 
-def gguf_catalog_sections(repos, quant=None, hw=None, abliterated=None):
+def gguf_catalog_sections(repos, quant=None, hw=None, abliterated=None,
+                          engine=None):
     """(options, dividers) for the install dropdown (every engine): one
     divider per model (gguf_section) with every version of it under it, both in
     natural order; each row carries its estimated size at `quant` and whether
@@ -1075,7 +1251,7 @@ def gguf_catalog_sections(repos, quant=None, hw=None, abliterated=None):
         if abliterated.get(name):
             rows.append((name + ABLITERATED_TAG, abliterated[name]))
         for n, src in rows:
-            label = gguf_label(n, params, quant, hw)
+            label = gguf_label(n, params, quant, hw, engine)
             cands = src if isinstance(src, list) else [src]
             _GGUF_NAMES[n] = _GGUF_NAMES[label] = cands[0]
             _GGUF_ALTS[n] = cands
@@ -1270,9 +1446,15 @@ def install_warnings(name, quant, engine, hw=None, host='', test=None):
     size = gguf_size_gb(params, quant)
     fit = gguf_fit(size, hw)
     if fit == 'no':
-        warns.append('%s at %s is about %.0f GB, more than this machine has '
-                     '(%s): it will not load.'
-                     % (model, quant, size, hardware_summary(hw)))
+        if engine == 'strata' and gguf_runs_from_ssd(model, quant, hw):
+            warns.append('%s is about %.0f GB, more than this machine can hold '
+                         '(%s), but Strata runs it by streaming its idle experts '
+                         'off the SSD: expect it to be slow.'
+                         % (model, size, hardware_summary(hw)))
+        else:
+            warns.append('%s at %s is about %.0f GB, more than this machine has '
+                         '(%s): it will not load.'
+                         % (model, quant, size, hardware_summary(hw)))
     if engine == 'strata' and strata_supports(hw) is False:
         warns.append('Strata does not list your GPU (%s) as supported: its '
                      'engine may not start.' % (hw.get('gpu') or '?'))
@@ -1782,6 +1964,7 @@ class claude_cli:
         # Same knowledge base the Ollama backend exposes, so
         # the Wizard's chat and Analyze actions are grounded identically.
         self.kb = KnowledgeBase()
+        self.tips_kb = TipsKnowledge()
         self.session_id = session_id or str(uuid.uuid4())
         self.cwd = cwd or _claude_neutral_dir()
         self._started = False
