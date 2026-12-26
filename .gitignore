@@ -55,7 +55,7 @@ reports/
 *.log
 logs/
 *.json
-# …but keep the bundled Web Security Academy data (needed at runtime, hit by *.json above)
+# …but keep the bundled tips data (needed at runtime, hit by *.json above)
 !mitmagick_tips.json
 
 # Local runtime state the app writes under ~/.mitmagick (ignored here in case
@@ -72,6 +72,11 @@ conversation.json
 memory.md
 browser-profile/
 media/
+
+# …but the broad media/ above is for the ~/.mitmagick media cache; the tiny
+# sample media fixtures under tests/ are committed and needed by the suite.
+!tests/fixtures/media/
+!tests/fixtures/media/**
 
 # Proxy / HTTPS-interception CA + per-host leaf certs
 *.pem
