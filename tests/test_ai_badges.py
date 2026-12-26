@@ -855,15 +855,19 @@ class EngineAndGgufTest(unittest.TestCase):
             # installing a ✗ model warns first; No = nothing starts…
             with mock.patch.object(self.d, 'run_child_dialog',
                                    return_value=False) as ask, \
+                    mock.patch.dict(_G, free_disk_gb=lambda p: 500.0), \
                     _sync_install() as (dl, pop):
                 self.d._install_model()
             ask.assert_called_once()
-            self.assertIn('will not load', ask.call_args[0][2])
+            # a MoE model too big for the GPU still runs on Strata from the SSD
+            self.assertIn('streaming its idle experts off the SSD',
+                          ask.call_args[0][2])
             self.assertIn('Strata does not list your GPU', ask.call_args[0][2])
             dl.assert_not_called()
             pop.assert_not_called()
             # …Yes = it installs anyway (never blocked), with the log popup
             with mock.patch.object(self.d, 'run_child_dialog', return_value=True), \
+                    mock.patch.dict(_G, free_disk_gb=lambda p: 500.0), \
                     _sync_install() as (dl, pop):
                 self.d._install_model()
             dl.assert_called_once()
@@ -871,6 +875,7 @@ class EngineAndGgufTest(unittest.TestCase):
             # a model that fits installs without any warning
             self.d._install_var.set('◐ 4.7 GB · Qwen3-8B')
             with mock.patch.object(self.d, 'run_child_dialog') as ask, \
+                    mock.patch.dict(_G, free_disk_gb=lambda p: 500.0), \
                     _sync_install() as (dl, pop), \
                     mock.patch.dict(_G['HW_INFO'][0], gpu='NVIDIA RTX 4090'):
                 self.d._install_model()

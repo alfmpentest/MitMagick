@@ -627,12 +627,18 @@ class TestTipsOptionsMenu(unittest.TestCase):
                                   + descent)
         self.assertEqual(btn._dd_label, 'Options')
         line = bottom(btn)
-        self.assertEqual(text_bottom(crumb), line)
-        self.assertEqual(text_bottom(cap), line)
+        # Button bottom lands on the text line by construction (see _align_opt);
+        # font-baseline rounding can still differ by up to 1px across Tk / font
+        # setups, so allow that slack on the text-line alignments.
+        near = lambda a, b, m: self.assertLessEqual(abs(a - b), 1, m)
+        near(text_bottom(crumb), line, 'crumb text on button bottom line')
+        near(text_bottom(cap), line, 'caption text on button bottom line')
         gap = reading.winfo_rooty() - line
         self.assertGreater(gap, 0)
-        self.assertEqual(reading.winfo_rooty() - text_bottom(crumb), gap)
-        self.assertEqual(treebox.winfo_rooty() - text_bottom(cap), gap)
+        near(reading.winfo_rooty() - text_bottom(crumb), gap,
+             'reading-pane gap matches crumb text gap')
+        near(treebox.winfo_rooty() - text_bottom(cap), gap,
+             'tree-box gap matches caption text gap')
         self.assertEqual(right(btn), right(reading))
         self.assertGreater(btn.winfo_rootx(), crumb.winfo_rootx())
 

@@ -34,8 +34,9 @@ Before committing, update the version in the code:
 - Set `APP_VERSION` in `mitmagick/dialogs.py` to the chosen version (no `v`).
 - Add the version to `CHANGELOG` in the same file: one line per new feature /
   fix, the same items as the commit message.
-- Run `tests/test_version.py` and `tests/test_changelog_tab.py`, and update any
-  test that pins the old version number.
+- Run `tests/test_version.py`, `tests/test_changelog_tab.py` and
+  `tests/test_about_tab.py`, and update any test that pins the old version
+  number (`test_about_tab.py` has a `VERSION = 'vX.Y.Z'` constant near the top).
 
 Create it from `main` with all the pending edits (including the version
 update), then commit them there.

@@ -1,0 +1,256 @@
+{
+  "classes": [
+    {
+      "name": "Recon & Enum.",
+      "slug": "recon-and-enum",
+      "types": [
+        {
+          "name": "Subdomains / DNS",
+          "slug": "recon-and-enum/subdomains-dns",
+          "files": 9,
+          "curated": false
+        },
+        {
+          "name": "Directories / paths",
+          "slug": "recon-and-enum/directories-paths",
+          "files": 9,
+          "curated": false
+        },
+        {
+          "name": "Files",
+          "slug": "recon-and-enum/files",
+          "files": 5,
+          "curated": false
+        },
+        {
+          "name": "Words",
+          "slug": "recon-and-enum/words",
+          "files": 3,
+          "curated": false
+        },
+        {
+          "name": "API endpoints",
+          "slug": "recon-and-enum/api-endpoints",
+          "files": 6,
+          "curated": false
+        },
+        {
+          "name": "Parameters",
+          "slug": "recon-and-enum/parameters",
+          "files": 2,
+          "curated": false
+        }
+      ]
+    },
+    {
+      "name": "Injection",
+      "slug": "injection",
+      "types": [
+        {
+          "name": "SQLi",
+          "slug": "injection/sqli",
+          "files": 57,
+          "curated": false
+        },
+        {
+          "name": "NoSQLi",
+          "slug": "injection/nosqli",
+          "files": 3,
+          "curated": false
+        },
+        {
+          "name": "CMDi",
+          "slug": "injection/cmdi",
+          "files": 17,
+          "curated": false
+        },
+        {
+          "name": "SSTi",
+          "slug": "injection/ssti",
+          "files": 4,
+          "curated": false
+        },
+        {
+          "name": "XXEi",
+          "slug": "injection/xxei",
+          "files": 5,
+          "curated": false
+        },
+        {
+          "name": "LDAPi",
+          "slug": "injection/ldapi",
+          "files": 9,
+          "curated": false
+        },
+        {
+          "name": "XPathi",
+          "slug": "injection/xpathi",
+          "files": 1,
+          "curated": false
+        },
+        {
+          "name": "CRLFi",
+          "slug": "injection/crlfi",
+          "files": 2,
+          "curated": false
+        },
+        {
+          "name": "SSIi / ESIi",
+          "slug": "injection/ssii-esii",
+          "files": 3,
+          "curated": false
+        }
+      ]
+    },
+    {
+      "name": "Client-Side",
+      "slug": "client-side",
+      "types": [
+        {
+          "name": "XSS",
+          "slug": "client-side/xss",
+          "files": 68,
+          "curated": false
+        },
+        {
+          "name": "Open redirect",
+          "slug": "client-side/open-redirect",
+          "files": 11,
+          "curated": false
+        },
+        {
+          "name": "DOM-based",
+          "slug": "client-side/dom-based",
+          "files": 6,
+          "curated": false
+        }
+      ]
+    },
+    {
+      "name": "Server-Side",
+      "slug": "server-side",
+      "types": [
+        {
+          "name": "Path traversal / LFI",
+          "slug": "server-side/path-traversal-lfi",
+          "files": 33,
+          "curated": false
+        },
+        {
+          "name": "File upload",
+          "slug": "server-side/file-upload",
+          "files": 17,
+          "curated": false
+        },
+        {
+          "name": "Host header attacks",
+          "slug": "server-side/host-header-attacks",
+          "files": 3,
+          "curated": false
+        },
+        {
+          "name": "SSRF",
+          "slug": "server-side/ssrf",
+          "files": 6,
+          "curated": false
+        }
+      ]
+    },
+    {
+      "name": "Caching",
+      "slug": "caching",
+      "types": [
+        {
+          "name": "Web cache deception",
+          "slug": "caching/web-cache-deception",
+          "files": 1,
+          "curated": false
+        },
+        {
+          "name": "Web cache poisoning",
+          "slug": "caching/web-cache-poisoning",
+          "files": 1,
+          "curated": false
+        }
+      ]
+    },
+    {
+      "name": "Authentication & Session",
+      "slug": "authentication-and-session",
+      "types": [
+        {
+          "name": "Authentication",
+          "slug": "authentication-and-session/authentication",
+          "files": 1,
+          "curated": false
+        },
+        {
+          "name": "JWT",
+          "slug": "authentication-and-session/jwt",
+          "files": 1,
+          "curated": false
+        },
+        {
+          "name": "OAuth / OIDC",
+          "slug": "authentication-and-session/oauth-oidc",
+          "files": 1,
+          "curated": false
+        }
+      ]
+    },
+    {
+      "name": "Access Control & Logic",
+      "slug": "access-control-and-logic",
+      "types": [
+        {
+          "name": "Information disclosure",
+          "slug": "access-control-and-logic/information-disclosure",
+          "files": 3,
+          "curated": false
+        }
+      ]
+    },
+    {
+      "name": "API",
+      "slug": "api",
+      "types": [
+        {
+          "name": "GraphQL",
+          "slug": "api/graphql",
+          "files": 1,
+          "curated": false
+        },
+        {
+          "name": "Server-side parameter pollution",
+          "slug": "api/server-side-parameter-pollution",
+          "files": 1,
+          "curated": false
+        }
+      ]
+    },
+    {
+      "name": "Web LLM",
+      "slug": "web-llm",
+      "types": [
+        {
+          "name": "Prompt injection",
+          "slug": "web-llm/prompt-injection",
+          "files": 1,
+          "curated": false
+        }
+      ]
+    },
+    {
+      "name": "Evasion / WAF bypass",
+      "slug": "evasion-waf-bypass",
+      "types": [
+        {
+          "name": "Encoding & filter bypass",
+          "slug": "evasion-waf-bypass/encoding-and-filter-bypass",
+          "files": 17,
+          "curated": false
+        }
+      ]
+    }
+  ]
+}

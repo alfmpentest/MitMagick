@@ -160,10 +160,11 @@ class UserFacingStringsTest(unittest.TestCase):
     def test_shell_banner(self):
         lines = []
         stub = types.SimpleNamespace(
-            shell_url='http://h/s.php', param='cmd',
+            _configured=True, shell_url='http://h/s.php', param='cmd',
+            method='GET',
             txt=types.SimpleNamespace(insert=lambda i, t, *tags: lines.append(t)))
         R.WebShellDialog._banner(stub)
-        self.assertTrue(lines[0].startswith('MitMagick Web Shell'))
+        self.assertTrue(lines[0].startswith('MitMagick Sheller'))
 
     def test_ca_trust_hint(self):
         for plat in ('linux', 'darwin', 'win32'):

@@ -46,7 +46,7 @@ def _csrf_arg(enabled):
 # ─────────────────────────────────────────────
 # Settings dialog
 # ─────────────────────────────────────────────
-APP_VERSION = '1.1.8'    # shown in Settings ▸ About next to the name
+APP_VERSION = '1.1.9'    # shown in Settings ▸ About next to the name
 
 # Settings ▸ Change log: (version, one line per new feature / fix) for every
 # published version. Add the new version's lines here when publishing it; the
@@ -115,6 +115,15 @@ CHANGELOG = (
         'The install list rates a Mixture-of-Experts model too big to hold '
         'whole as runnable on the Strata engine (◔), streaming its idle experts '
         'off the SSD, instead of marking it too big to load',
+    )),
+    ('1.1.9', (
+        'Bundled the attack-surface data (gitleaks secret rules and retire.js '
+        'vulnerable-library definitions) that a packaging gitignore rule had '
+        'excluded, so the Possible Attack Surface scanner finds secrets and '
+        'vulnerable libraries on a fresh install instead of falling back to a '
+        'tiny built-in rule set',
+        'Bundled the attack-wordlist index the file picker reads, so its '
+        'built-in attack Places appear on a fresh install',
     )),
 )
 

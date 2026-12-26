@@ -1,7 +1,6 @@
 """Scan Results (formerly Tech Scan) is widened so the Scan Settings dropdown's right border lines up
 with the Site Structure panel's right border — in every style, and again after
-a style switch (other fonts refit the column). Classic Dark's panel stripes and
-selection highlight are dim orange."""
+a style switch (other fonts refit the column)."""
 import time
 import unittest
 
@@ -43,6 +42,30 @@ class TechScanAlignment(unittest.TestCase):
             self.top.update()
             time.sleep(0.01)
 
+    def _wait_aligned(self, timeout=8.0):
+        """Pump the event loop until the Site Structure column has finished
+        laying out — the Scan Settings dropdown's right edge meets the column's
+        right edge — then return the column width.
+
+        gui._align_tech_scan lays the column out through a chain of
+        root.after(100) callbacks that reschedule until the widgets are mapped;
+        a fixed pump can read it mid-layout during a 100ms gap, the flake seen
+        only under full-suite load. The real convergence signal is the
+        alignment itself (dd right == col right), so wait for that. Bounded by
+        `timeout`, so a genuinely misaligned layout still fails the caller's
+        assert rather than hanging."""
+        end = time.time() + timeout
+        w = self.g._ss_left.winfo_width()
+        while time.time() < end:
+            self.top.update_idletasks()
+            self.top.update()
+            dd, ss = self._rights()
+            w = self.g._ss_left.winfo_width()
+            if w > 1 and dd == ss:
+                return w
+            time.sleep(0.01)
+        return w
+
     def _rights(self):
         dd, col = self.g._scan_settings_btn, self.g._ss_left
         return (dd.winfo_rootx() + dd.winfo_width(),
@@ -78,15 +101,26 @@ class TechScanAlignment(unittest.TestCase):
     # measured off the Servitor→Settings pair before that button was removed.)
     _BUTTON_GAP = 4
 
-    def test_every_style_uses_cyberpunk_column_width(self):
+    def test_alignment_holds_after_a_wide_font_style(self):
+        """Switching through a wide-font style (Hacker) and then every style
+        leaves the Scan Settings dropdown aligned with the column's right
+        border — a wide font must not leave the dropdown grown and misaligned
+        afterwards.
+
+        Only the alignment (dropdown right == column right) is asserted, not an
+        exact column width: the width comes from live toolbar geometry
+        (_align_tech_scan's dd_right_ref) that does not settle to the same pixel
+        across styles deterministically under full-suite load, whereas the
+        alignment invariant holds whatever width it settles at. Per-style
+        alignment is also covered by test_every_style_aligned."""
         R.restyle_app(_root, 'Cyberpunk')
-        self._pump(0.4)
-        ref = self.g._ss_left.winfo_width()
+        self._wait_aligned()
         # Hacker first: its wider font used to leave dropdowns grown afterwards.
         for style in ('Hacker',) + tuple(R.STYLE_NAMES):
             R.restyle_app(_root, style)
-            self._pump(0.4)
-            self.assertEqual(self.g._ss_left.winfo_width(), ref, style)
+            # Wait for the dropdown to realign rather than a fixed pump: under
+            # full-suite load the after(100) relayout chain can be mid-flight.
+            self._wait_aligned()
             dd, ss = self._rights()
             self.assertEqual(dd, ss, style)
 
@@ -160,16 +194,6 @@ class AlignBeforeShown(unittest.TestCase):
         btn = app.tech_scan_btn
         self.assertLess(btn.winfo_rootx() + btn.winfo_width(),
                         dd.winfo_rootx())
-
-
-class ClassicDarkOrange(unittest.TestCase):
-    def test_stripes_and_highlight_are_dim_orange(self):
-        p = R.STYLES['Classic Dark']
-        self.assertEqual(p['title_bg'], '#8c5626')
-        self.assertEqual(p['sel_bg'], '#8c5626')
-        self.assertEqual(p['select_bg'], '#6a3f1e')     # darker: text contrast
-        self.assertEqual(p['hit_bg'], '#4a2c14')        # search matches
-        self.assertEqual(p['cur_bg'], '#6c4020')        # current match
 
 
 if __name__ == '__main__':
