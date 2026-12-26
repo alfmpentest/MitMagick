@@ -192,21 +192,39 @@ class WSServer:
 class WSClient:
     def __init__(self, proxy_port, server_port, tls=False, path='/chat',
                  extra=''):
-        s = socket.create_connection(('127.0.0.1', proxy_port), timeout=10)
         auth = f'127.0.0.1:{server_port}'
-        if tls:
-            s.sendall(f'CONNECT {auth} HTTP/1.1\r\nHost: {auth}\r\n\r\n'.encode())
-            head = _read_head(s)
-            assert b' 200 ' in head.split(b'\r\n', 1)[0], head
-            ctx = ssl.create_default_context()
-            ctx.check_hostname = False
-            ctx.verify_mode = ssl.CERT_NONE
-            s = ctx.wrap_socket(s, server_hostname='127.0.0.1')
-            target = path
-            self.url = f'wss://{auth}{path}'
-        else:
-            target = f'http://{auth}{path}'
-            self.url = f'ws://{auth}{path}'
+        self.url = f'wss://{auth}{path}' if tls else f'ws://{auth}{path}'
+        target = path if tls else f'http://{auth}{path}'
+        # The TLS handshake through the proxy's CONNECT occasionally races under
+        # heavy full-suite load (SSLV3_ALERT_UNEXPECTED_MESSAGE on wrap_socket);
+        # a real client retries a transient handshake failure, so establish the
+        # transport with a few retries. The WebSocket upgrade below is done once
+        # — a non-101 reply is a real result, not a transient fault.
+        s = None
+        for attempt in range(5):
+            try:
+                s = socket.create_connection(('127.0.0.1', proxy_port),
+                                             timeout=10)
+                if tls:
+                    s.sendall(f'CONNECT {auth} HTTP/1.1\r\n'
+                              f'Host: {auth}\r\n\r\n'.encode())
+                    head = _read_head(s)
+                    assert b' 200 ' in head.split(b'\r\n', 1)[0], head
+                    ctx = ssl.create_default_context()
+                    ctx.check_hostname = False
+                    ctx.verify_mode = ssl.CERT_NONE
+                    s = ctx.wrap_socket(s, server_hostname='127.0.0.1')
+                break
+            except (ssl.SSLError, OSError, AssertionError):
+                try:
+                    if s is not None:
+                        s.close()
+                except OSError:
+                    pass
+                s = None
+                if attempt == 4:
+                    raise
+                time.sleep(0.1)
         key = base64.b64encode(os.urandom(16)).decode()
         s.sendall((f'GET {target} HTTP/1.1\r\nHost: {auth}\r\n'
                    f'Upgrade: websocket\r\nConnection: Upgrade\r\n'

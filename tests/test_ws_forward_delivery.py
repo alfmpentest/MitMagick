@@ -59,17 +59,17 @@ class _OneThreadServer(WSServer):
         self.conns.append(c)
         buf = b''
         while True:
-            c.settimeout(10)                # sends block (never half-sent)
             try:
+                c.settimeout(10)            # sends block (never half-sent)
                 while True:
                     c.sendall(_frame(self.outq.get_nowait(), mask=False))
             except queue.Empty:
                 pass
-            except OSError as e:
+            except OSError as e:            # incl. the socket closed in tearDown
                 self.exit_reason = 'push send: %r' % e
                 return
-            c.settimeout(0.02)
             try:
+                c.settimeout(0.02)
                 d = c.recv(65536)
             except socket.timeout:
                 continue
@@ -90,8 +90,8 @@ class _OneThreadServer(WSServer):
                 if fr['opcode'] == 0x8:
                     return
                 if fr['opcode'] == 0x1:
-                    c.settimeout(10)
                     try:
+                        c.settimeout(10)
                         c.sendall(_frame(b'echo:' + fr['payload'], mask=False))
                     except OSError as e:
                         self.exit_reason = 'echo send: %r' % e
