@@ -65,6 +65,7 @@ _MODULES = [
     'report',       # formatted report exporters (HTML/Markdown/XML/JSON)
     'shell',        # web-shell tooling
     'clickjacker',  # Clickjacking (UI-redress) PoC builder — headless render + drag-select
+    'protopolluter',  # Proto-polluter — client-side prototype-pollution scanner + exploit builder (headless)
     'inspector',    # inspector — request/response tooling entry points
     'proxy',        # intercepting HTTP/HTTPS proxy + proxy panels
     'oast',         # Servitor (OAST) — DNS/HTTP/HTTPS capture + popup

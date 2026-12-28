@@ -958,6 +958,7 @@ class GraphPanel(tk.Frame):
         items.append(('Send to Deobfuscator', self._send_to_deobfuscator))
         items.append(('Send to Disassembler', self._send_to_disassembler))
         items.append(('Send to Clickjacker', self._send_to_clickjacker))
+        items.append(('Send to Proto-polluter', self._send_to_protopolluter))
         items.append(('Send to CSRFer', self._send_to_csrfer))
         if self.on_open_console:
             items.append(('Send to Console', self._open_console))
@@ -1050,6 +1051,10 @@ class GraphPanel(tk.Frame):
         inspector.clickjacker(self.winfo_toplevel(), nodes[0],
                               on_save=info.on_new_node if info else None,
                               nodes=nodes)
+
+    def _send_to_protopolluter(self):
+        """Open the Proto-polluter seeded with the one selected node's URL."""
+        self._send_single('Send to Proto-polluter', inspector.protopolluter)
 
     def _send_to_csrfer(self):
         """Open CSRFer seeded from the one selected node's request (a CSRF PoC is
@@ -1678,6 +1683,7 @@ class InfoPanel(tk.Frame):
                  ('Send to Deobfuscator', self._open_deobfuscator),
                  ('Send to Disassembler', self._open_disassembler),
                  ('Send to Clickjacker', self._open_clickjacker),
+                 ('Send to Proto-polluter', self._open_protopolluter),
                  ('Send to CSRFer', self._open_csrfer)]
         if self.on_open_console:
             items.append(('Send to Console', self._open_console))
@@ -2025,6 +2031,16 @@ class InfoPanel(tk.Frame):
             nodes = [self.node]
         inspector.clickjacker(self.winfo_toplevel(), nodes[0],
                               on_save=self.on_new_node, nodes=nodes)
+
+    def _open_protopolluter(self):
+        """Open the Proto-polluter seeded with the selected node's URL."""
+        if not self._single_only('Send to Proto-polluter'):
+            return
+        if not self.node:
+            messagebox.showinfo('No Node', 'Select a node in the graph first.')
+            return
+        inspector.protopolluter(self.winfo_toplevel(), self.node,
+                                on_save=self.on_new_node)
 
     def _open_csrfer(self):
         """Open CSRFer seeded from the selected node's request."""

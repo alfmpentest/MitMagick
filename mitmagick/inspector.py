@@ -44,6 +44,13 @@ class inspector:
         return ClickjackerDialog(parent, node, on_save=on_save, nodes=nodes)
 
     @staticmethod
+    def protopolluter(parent, node, on_save=None):
+        """Open the Proto-polluter (client-side prototype-pollution scanner /
+        exploit builder) seeded with `node`'s URL, and return it. `on_save` is
+        ignored (it produces no graph node) but kept for a uniform Send-to call."""
+        return ProtoPolluterDialog(parent, node, on_save=on_save)
+
+    @staticmethod
     def csrfer(parent, node, on_save=None):
         """Open CSRFer seeded from `node`'s request — method, target URL, query
         params and body prefilled, and a proof-of-concept already generated — and

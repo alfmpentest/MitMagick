@@ -21,11 +21,11 @@ END_SUB = R.MENU_END_SUBSECTION
 # The shared Tools section and the Send-to tools, in their alphabetical order.
 TOOLS_ALPHA = ['Clickjacker', 'Console', 'Cracker', 'CSRFer', 'Decoder',
                'Deobfuscator', 'Disassembler', 'Encoder', 'Encrypter',
-               'Fuzzer', 'Metachanger', 'Repeater', 'Servitor', 'Sheller',
-               'Signer']
+               'Fuzzer', 'Metachanger', 'Proto-polluter', 'Repeater',
+               'Servitor', 'Sheller', 'Signer']
 SEND_ALPHA = ['Send to Clickjacker', 'Send to Console', 'Send to CSRFer',
               'Send to Deobfuscator', 'Send to Disassembler', 'Send to Fuzzer',
-              'Send to Repeater']
+              'Send to Proto-polluter', 'Send to Repeater']
 
 
 def noop():

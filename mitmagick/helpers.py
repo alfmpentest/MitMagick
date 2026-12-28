@@ -3056,6 +3056,13 @@ def send_tools_rows():
         parent, on_save = _empty_tool_ctx()
         ClickjackerDialog(parent, SiteNode(url=''), on_save=on_save)
 
+    def protopolluter():
+        # Empty standalone Proto-polluter: the client-side prototype-pollution
+        # scanner/exploit builder opens with a blank target box; the operator
+        # types a URL and runs the headless scans. Produces no graph node.
+        parent, _ = _empty_tool_ctx()
+        ProtoPolluterDialog(parent)
+
     def console():
         parent, _ = _empty_tool_ctx()
         ConsoleDialog(parent, '')
@@ -3082,6 +3089,7 @@ def send_tools_rows():
         ('Deobfuscator', deobfuscator),
         ('Disassembler', disassembler),
         ('Clickjacker', clickjacker),
+        ('Proto-polluter', protopolluter),
         ('Console', console),
         ('Sheller', sheller),
         ('Metachanger', metachanger),
