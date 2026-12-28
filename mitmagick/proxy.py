@@ -3845,6 +3845,7 @@ class ProxyHistoryDialog(tk.Toplevel):
                 ('Send to Deobfuscator', self._deobfuscate_selected),
                 ('Send to Disassembler', self._disassemble_selected),
                 ('Send to Clickjacker', self._clickjack_selected),
+                ('Send to Proto-polluter', self._protopollute_selected),
                 ('Send to CSRFer', self._csrf_selected),
                 (divider('Save'), None),
                 ('Save in Site Structure', self._save_selected_node),
@@ -4355,6 +4356,21 @@ class ProxyHistoryDialog(tk.Toplevel):
         nodes = [self._node_from_record(r) for r in recs]
         inspector.clickjacker(self, nodes[0], nodes=nodes,
                               on_save=getattr(self.panel, 'on_save_node', None))
+
+    def _protopollute_selected(self):
+        """Open the Proto-polluter seeded with the selected transaction's URL
+        (one row — the scanner works on a single page)."""
+        if len(self.tree.selection()) > 1:
+            warn_unavailable(self, 'Single row only',
+                             '"Send to Proto-polluter" works on one transaction '
+                             'at a time.\nSelect a single row first.')
+            return
+        rec = self._selected_record()
+        if rec is None:
+            warn_unavailable(self, 'Send to Proto-polluter', 'Select a row first.')
+            return
+        inspector.protopolluter(self, self._node_from_record(rec),
+                                on_save=getattr(self.panel, 'on_save_node', None))
 
     def _csrf_selected(self):
         """Open CSRFer seeded from the selected transaction's request (one row —

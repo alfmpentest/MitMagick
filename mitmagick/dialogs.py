@@ -46,7 +46,7 @@ def _csrf_arg(enabled):
 # ─────────────────────────────────────────────
 # Settings dialog
 # ─────────────────────────────────────────────
-APP_VERSION = '1.1.10'   # shown in Settings ▸ About next to the name
+APP_VERSION = '1.2.0'   # shown in Settings ▸ About next to the name
 
 # Settings ▸ Change log: (version, one line per new feature / fix) for every
 # published version. Add the new version's lines here when publishing it; the
@@ -128,6 +128,14 @@ CHANGELOG = (
     ('1.1.10', (
         "Manage AI's Provider dropdown shows Local instead of Ollama",
         "The status bar's Ollama badge is now Local",
+    )),
+    ('1.2.0', (
+        'Proto-polluter: a client-side prototype-pollution scanner and exploit '
+        'builder that drives a headless browser to find pollution sources, scan '
+        'for gadgets, and generate an alert(1) proof-of-concept URL',
+        'Repeater JS render: an Options toggle that sends via a headless browser '
+        "running the page's JavaScript (final DOM + JS events) instead of a raw "
+        'HTTP send',
     )),
 )
 
@@ -3464,6 +3472,9 @@ class RepeaterDialog(ModalToplevel):
         self.on_graph_add = None
         # HTTP-mode state.
         self.follow_redirects_var = tk.BooleanVar(value=False)
+        # When on, Send renders the request in a headless browser (running its
+        # JavaScript) instead of a raw HTTP send — see _send_http_jsrender.
+        self.js_render_var = tk.BooleanVar(value=False)
         self._has_response = False
         # WS-mode state (inert until WS mode is entered).
         self._ui_q = queue.Queue()
@@ -3738,7 +3749,10 @@ class RepeaterDialog(ModalToplevel):
             sb.refresh()
 
     def _send_http(self):
-        """Send the edited request on a background thread and show the response."""
+        """Send the edited request on a background thread and show the response.
+        With the JS-render toggle on, render it in a headless browser instead."""
+        if self.js_render_var.get():
+            return self._send_http_jsrender()
         # Head from the editor; the body goes out as exact bytes (wire_body:
         # unedited → the original bytes, never the pretty / decoded display).
         # Read the boxes here (UI thread); mapping an edited pretty body back to
@@ -3797,6 +3811,88 @@ class RepeaterDialog(ModalToplevel):
 
         threading.Thread(target=run, daemon=True).start()
 
+    def _send_http_jsrender(self):
+        """JS-render Send: drive a headless browser to the request's URL (running
+        the page's JavaScript) and show the result — the final serialized DOM in
+        the Response Body pane, and a summary of the JS events (alerts, console
+        output, page errors, the final URL) in the Response Headers pane. This is
+        a GET navigation: the browser fetches the URL, so a non-GET method / the
+        request body are not replayed (a note says so). Client-side effects a raw
+        send can't show — DOM XSS, prototype-pollution gadgets firing, redirects
+        written by script — appear here. Runs on a worker thread."""
+        head_text = self.req_txt.get('1.0', 'end')
+        base = self.node.req_url or self.node.url
+        parsed = parse_raw_request(combine_req_body(head_text, ''), base)
+        if not parsed:
+            messagebox.showinfo('JS render',
+                                'Could not parse the request line to get a URL.')
+            return
+        method, url, _hdrs, _body = parsed
+        note = '' if method == 'GET' else (
+            '(JS render performs a GET navigation; the %s method and request '
+            'body are not replayed.)\n' % method)
+        wizard_react('magic')
+        set_media_bytes(self.resp_body_txt, None)
+        _set_split(self.resp_txt, self.resp_body_txt, '')
+        self.send_btn.config(state='disabled')
+        self.save_btn.config(state='disabled')
+        self.time_lbl.config(text='')
+        self.len_lbl.config(text='')
+        inbox = UiInbox.of(self)
+
+        def run():
+            t0 = time.time()
+            try:
+                res = pp_capture(url, settle_ms=800)
+                err = None
+            except Exception as e:
+                res, err = None, e
+            elapsed = int((time.time() - t0) * 1000)
+
+            def update():
+                self.send_btn.config(state='normal')
+                if err is not None:
+                    _set_split(self.resp_txt, self.resp_body_txt,
+                               'JS RENDER FAILED\n%s\n\n%s' % (note, err))
+                    self._has_response = False
+                    return
+                lines = ['JS RENDER (headless browser)']
+                if note:
+                    lines.append(note.rstrip())
+                lines.append('Final URL: %s' % res.get('final_url') or url)
+                if res.get('title'):
+                    lines.append('Title: %s' % res['title'])
+                alerts = res.get('alerts') or []
+                lines.append('Alerts: %d' % len(alerts))
+                for a in alerts:
+                    lines.append('  → %s' % a)
+                errs = res.get('errors') or []
+                if errs:
+                    lines.append('Errors: %d' % len(errs))
+                    for e in errs[:20]:
+                        lines.append('  ! %s' % e)
+                con = res.get('console') or []
+                if con:
+                    lines.append('Console: %d' % len(con))
+                    for c in con[:20]:
+                        lines.append('  %s' % c)
+                dom = res.get('dom') or ''
+                raw = '\n'.join(lines) + '\n\n' + dom
+                _set_split(self.resp_txt, self.resp_body_txt, raw)
+                self.time_lbl.config(text='Time: %d ms' % elapsed)
+                self.len_lbl.config(text='Length: %d' % len(dom.encode(
+                    'utf-8', 'replace')))
+                self._has_response = True
+                self._last_time_ms = elapsed
+                self.save_btn.config(
+                    state=('normal' if self.on_save else 'disabled'))
+                sb = getattr(self, 'search_bar', None)
+                if sb is not None:
+                    sb.refresh()
+            inbox.post(update)
+
+        threading.Thread(target=run, daemon=True).start()
+
     def _reset_view(self):
         """Options ▾ ▸ Reset view — re-centre the request/response resize bars."""
         _reset_view_conts(getattr(self, '_view_conts', ()))
@@ -3809,6 +3905,9 @@ class RepeaterDialog(ModalToplevel):
         rows += mark_rows([('follow', 'Follow redirects')],
                           lambda _k: self.follow_redirects_var.get(),
                           lambda _k: self._toggle_follow())
+        rows += mark_rows([('jsrender', 'JS render (headless browser)')],
+                          lambda _k: self.js_render_var.get(),
+                          lambda _k: self._toggle_js_render())
         rows += [('Reset to original', self._reset),
                  (divider('Save'), None),
                  ('Save in Site Structure', self._save_as_node)]
@@ -3820,6 +3919,15 @@ class RepeaterDialog(ModalToplevel):
     def _toggle_follow(self):
         """Flip the Follow-redirects toggle and reopen the menu (mark refreshes)."""
         self.follow_redirects_var.set(not self.follow_redirects_var.get())
+        self._codec_btn.open_menu()
+
+    def _toggle_js_render(self):
+        """Flip the JS-render toggle and reopen the menu (mark refreshes). When
+        on, Send drives a headless browser (running the page's JavaScript) rather
+        than a raw HTTP send — so client-side effects (DOM XSS, prototype
+        pollution, script-written redirects) show up. Falls back to plain HTTP
+        when the toggle is off, exactly as before."""
+        self.js_render_var.set(not self.js_render_var.get())
         self._codec_btn.open_menu()
 
     def _save_as_node(self):
