@@ -48,11 +48,11 @@ _PROXY_BADGE_REFRESH = [None]
 def ai_badge_state(name, settings, available, tested=None):
     """(text, colour) for a status-bar badge. The convention is OFF/ON/ERR.
     Selenium: ('ON', C['ok']) when its library is available, else ('ERR',
-    C['err']). Ollama and Claude follow the last Test Connection: ('OFF',
+    C['err']). Local and Claude follow the last Test Connection: ('OFF',
     C['shadow']) while untested, ('ERR', C['err']) only after a test that failed,
     ('ON', C['ok']) after one that passed (ERR if the backend has since gone
     missing — the ollama library, or the `claude` CLI)."""
-    if name == 'Ollama':
+    if name == 'Local':
         rec = ollama_test_for(settings.get('ollama_host'), tested,
                               settings.get('ollama_engine') or 'ollama')
         if rec is not None and rec.get('engine', 'ollama') != 'ollama':
@@ -356,7 +356,7 @@ class gui:
     # ── statusbar matrix + build ──────────────────────────────────────
     def statusbar_matrix(self):
         """One row per status-bar widget: the status/log line (left, stretches),
-        then — packed right-to-left — both AI badges (Ollama on the left, Claude
+        then — packed right-to-left — both AI badges (Local on the left, Claude
         on its right; each OFF/ERR/ON on its own, see ai_badge_state, recomputed
         by refresh_ai_badges) and the Proxy badge (ON :port / OFF, see
         proxy_badge_state, recomputed by refresh_proxy_badge)."""
@@ -371,7 +371,7 @@ class gui:
         ]
         settings = getattr(self.app, 'settings', None) or {}
         # side='right' packs the first-appended badge rightmost, so _ai_badges is
-        # ordered Claude-then-Ollama to render Ollama on the left, Claude on the
+        # ordered Claude-then-Local to render Local on the left, Claude on the
         # right; the Proxy badge (appended last) sits left of both.
         for label, available in self._ai_badges():
             text, fg = ai_badge_state(label, settings, available)
@@ -387,12 +387,12 @@ class gui:
 
     def _ai_badges(self):
         """Both status-bar AI badges, in packing order (rightmost first): Claude
-        (the `claude` CLI present) then Ollama (the ollama library present), so
-        they render Ollama-left / Claude-right. Each (label, available) is scored
+        (the `claude` CLI present) then Local (the ollama library present), so
+        they render Local-left / Claude-right. Each (label, available) is scored
         independently by ai_badge_state — OFF until tested, ERR only on a failed
         test, OK on a passed one."""
         return [('Claude', claude_cli_available()),
-                ('Ollama', OLLAMA_AVAILABLE)]
+                ('Local', OLLAMA_AVAILABLE)]
 
     def refresh_ai_badges(self):
         """Recompute both AI badges' OFF/ON/ERR text and colour from the app's
