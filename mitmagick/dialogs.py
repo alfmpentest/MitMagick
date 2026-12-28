@@ -46,7 +46,7 @@ def _csrf_arg(enabled):
 # ─────────────────────────────────────────────
 # Settings dialog
 # ─────────────────────────────────────────────
-APP_VERSION = '1.1.9'    # shown in Settings ▸ About next to the name
+APP_VERSION = '1.1.10'   # shown in Settings ▸ About next to the name
 
 # Settings ▸ Change log: (version, one line per new feature / fix) for every
 # published version. Add the new version's lines here when publishing it; the
@@ -124,6 +124,10 @@ CHANGELOG = (
         'tiny built-in rule set',
         'Bundled the attack-wordlist index the file picker reads, so its '
         'built-in attack Places appear on a fresh install',
+    )),
+    ('1.1.10', (
+        "Manage AI's Provider dropdown shows Local instead of Ollama",
+        "The status bar's Ollama badge is now Local",
     )),
 )
 
@@ -766,13 +770,14 @@ class AISettingsDialog(_SettingsPopup):
         self._prow.grid(row=row, column=1, sticky='ew', pady=5)
         self._provider_var = tk.StringVar(
             value='Claude' if self.settings.get('ai_provider') == 'claude'
-            else 'Ollama')
+            else 'Local')
         self._provider_btn = styled_dropdown(
-            self._prow, self._provider_var, ['Ollama', 'Claude'],
+            self._prow, self._provider_var, ['Local', 'Claude'],
             command=lambda _v: self._sync_provider(), width=FIELDW)
         self._provider_btn.pack(side='left')
         attach_tooltip(self._provider_btn,
-                       'Ollama: a local model server. Claude: the Claude Code '
+                       'Local: a model server you run (Ollama, llama.cpp or '
+                       'Strata). Claude: the Claude Code '
                        'CLI driven as a persistent session — no API key, it uses '
                        "the CLI's own login.")
 

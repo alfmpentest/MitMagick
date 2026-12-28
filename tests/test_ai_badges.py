@@ -1,8 +1,8 @@
-"""Status-bar badges Ollama (+ the Proxy badge) — ai_badge_state still answers
+"""Status-bar badges Local (+ the Proxy badge) — ai_badge_state still answers
 for Selenium too.
 
 - Selenium: ON iff its library is available, else ERR.
-- Ollama follows the last Test Connection of the SAVED host:
+- Local follows the last Test Connection of the SAVED host:
   OFF (grey) while untested — app start included —, ERR (red) only after a
   test that failed, ON (green) after one that passed (ERR if the library is
   gone). A test of another host counts as untested.
@@ -55,48 +55,48 @@ class BadgeStateTest(unittest.TestCase):
         self.assertEqual(self.state('Selenium', available=False), ERR)
 
     def test_app_start_ollama_off(self):
-        self.assertEqual(self.state('Ollama', {'ollama_host': HOST}), OFF)
-        self.assertEqual(self.state('Ollama', {'ollama_host': HOST},
+        self.assertEqual(self.state('Local', {'ollama_host': HOST}), OFF)
+        self.assertEqual(self.state('Local', {'ollama_host': HOST},
                                     available=False), OFF)
 
     def test_ollama_ok_after_test_of_saved_host(self):
         R.mark_ai_tested('ollama', rec())
-        self.assertEqual(self.state('Ollama', {'ollama_host': HOST}), ON)
+        self.assertEqual(self.state('Local', {'ollama_host': HOST}), ON)
 
     def test_ollama_default_host_and_trailing_slash(self):
         R.mark_ai_tested('ollama', rec())
-        self.assertEqual(self.state('Ollama', {}), ON)
-        self.assertEqual(self.state('Ollama', {'ollama_host': HOST + '/'}), ON)
+        self.assertEqual(self.state('Local', {}), ON)
+        self.assertEqual(self.state('Local', {'ollama_host': HOST + '/'}), ON)
 
     def test_ollama_err_without_library(self):
         R.mark_ai_tested('ollama', rec())
-        self.assertEqual(self.state('Ollama', {'ollama_host': HOST},
+        self.assertEqual(self.state('Local', {'ollama_host': HOST},
                                     available=False), ERR)
 
     def test_host_changed_after_test_is_off(self):
         R.mark_ai_tested('ollama', rec())
-        self.assertEqual(self.state('Ollama', {'ollama_host': 'http://other:1'}),
+        self.assertEqual(self.state('Local', {'ollama_host': 'http://other:1'}),
                          OFF)
 
     def test_failed_test_is_err(self):
         R.mark_ai_tested('ollama', rec())
         R.mark_ai_tested('ollama', rec(ok=False))
-        self.assertEqual(self.state('Ollama', {'ollama_host': HOST}), ERR)
+        self.assertEqual(self.state('Local', {'ollama_host': HOST}), ERR)
 
     def test_explicit_tested_dict(self):
         s = {'ollama_host': HOST}
-        self.assertEqual(self.state('Ollama', s, tested={'ollama': rec()}), ON)
-        self.assertEqual(self.state('Ollama', s), OFF)   # global untouched
+        self.assertEqual(self.state('Local', s, tested={'ollama': rec()}), ON)
+        self.assertEqual(self.state('Local', s), OFF)   # global untouched
 
     def test_seed_ignores_saved_results(self):
         # A session always starts untested: seed_ai_tested never restores a saved
         # Test Connection result, so the badge reads OFF until this run is tested.
         R.seed_ai_tested({'ollama_test': rec(), 'claude_test': rec()})
-        self.assertEqual(self.state('Ollama', {'ollama_host': HOST}), OFF)
+        self.assertEqual(self.state('Local', {'ollama_host': HOST}), OFF)
         self.assertIsNone(_G['AI_TESTED']['ollama'])
         self.assertIsNone(_G['AI_TESTED']['claude'])
         R.seed_ai_tested({'ollama_test': rec(ok=False)})
-        self.assertEqual(self.state('Ollama', {'ollama_host': HOST}), OFF)
+        self.assertEqual(self.state('Local', {'ollama_host': HOST}), OFF)
 
     def test_default_setting_is_untested(self):
         self.assertIsNone(R.DEFAULT_SETTINGS['ollama_test'])
@@ -156,9 +156,9 @@ class ConfigAiDialogTest(unittest.TestCase):
 
     def test_successful_test_flips_badge_to_ok_and_persists(self):
         s = {'ollama_host': HOST}
-        self.assertEqual(R.ai_badge_state('Ollama', s, True), OFF)
+        self.assertEqual(R.ai_badge_state('Local', s, True), OFF)
         self.d._conn_result(rec())
-        self.assertEqual(R.ai_badge_state('Ollama', s, True), ON)   # badge → ON
+        self.assertEqual(R.ai_badge_state('Local', s, True), ON)   # badge → ON
         self.assertEqual(self.saved, [rec()])
 
     def test_failed_test_flips_badge_to_err(self):
@@ -167,7 +167,7 @@ class ConfigAiDialogTest(unittest.TestCase):
         self.d._conn_result(rec(ok=False))
         # The failure shows only in the Model dropdown and the badge.
         self.assertEqual(self.d._model_btn._dd_options, ['ERR: not connected'])
-        self.assertEqual(R.ai_badge_state('Ollama', s, True), ERR)
+        self.assertEqual(R.ai_badge_state('Local', s, True), ERR)
 
     def test_reopened_dialog_shows_saved_result(self):
         self.d._conn_result(rec())
@@ -175,16 +175,16 @@ class ConfigAiDialogTest(unittest.TestCase):
         self.d = self._dialog({'ollama_host': HOST})
         # The in-session result survives a reopen: badge ON, Model dropdown lists
         # the saved models (not the placeholder).
-        self.assertEqual(R.ai_badge_state('Ollama', {'ollama_host': HOST}, True), ON)
+        self.assertEqual(R.ai_badge_state('Local', {'ollama_host': HOST}, True), ON)
         self.assertIn('qwen3:4b', self.d._model_btn._dd_options)
 
     def test_editing_host_resets_to_not_tested(self):
         self.d._conn_result(rec())
         self.d._host_var.set('http://10.0.0.9:11434')
-        self.assertEqual(R.ai_badge_state('Ollama',
+        self.assertEqual(R.ai_badge_state('Local',
                          {'ollama_host': 'http://10.0.0.9:11434'}, True), OFF)
         self.d._host_var.set(HOST)
-        self.assertEqual(R.ai_badge_state('Ollama', {'ollama_host': HOST}, True), ON)
+        self.assertEqual(R.ai_badge_state('Local', {'ollama_host': HOST}, True), ON)
 
     def _picks(self):
         # the selectable (non-divider) options of the Ollama model dropdown
@@ -289,7 +289,7 @@ class ConfigAiDialogTest(unittest.TestCase):
         with mock.patch.dict(_G, REQUESTS_AVAILABLE=True, OLLAMA_AVAILABLE=False):
             self.d._test_connection()
         self.assertEqual(self.d._model_btn._dd_options, ['ERR: not connected'])
-        self.assertEqual(R.ai_badge_state('Ollama', {'ollama_host': HOST}, True),
+        self.assertEqual(R.ai_badge_state('Local', {'ollama_host': HOST}, True),
                          ERR)
 
     def test_install_cluster_on_provider_line_ollama_only(self):
@@ -393,9 +393,9 @@ class ConfigAiDialogTest(unittest.TestCase):
 
     def test_change_host_and_apply_reverts_to_off(self):
         self.d._conn_result(rec())
-        self.assertEqual(R.ai_badge_state('Ollama', self.apply(), True), ON)
+        self.assertEqual(R.ai_badge_state('Local', self.apply(), True), ON)
         self.d._host_var.set('http://10.0.0.9:11434')
-        self.assertEqual(R.ai_badge_state('Ollama', self.apply(), True), OFF)
+        self.assertEqual(R.ai_badge_state('Local', self.apply(), True), OFF)
 
     def test_apply_refreshes_badges(self):
         calls = []
@@ -427,7 +427,7 @@ class ConfigAiDialogTest(unittest.TestCase):
         self.assertEqual(self.d._orow.winfo_manager(), '')               # hidden
         self.assertEqual(self.d._omodel_lbl.winfo_manager(), '')         # hidden
         self.assertEqual(self.d._claude_model_btn.winfo_manager(), 'grid')
-        self.d._provider_var.set('Ollama')
+        self.d._provider_var.set('Local')
         self.d._sync_provider()
         self.assertEqual(self.d._claude_model_btn.winfo_manager(), '')
         self.assertEqual(self.d._orow.winfo_manager(), 'grid')
@@ -438,7 +438,7 @@ class ConfigAiDialogTest(unittest.TestCase):
         # the Install-model button's slot on the Provider line.
         self.assertEqual(self.d._claude_login_btn.cget('text'), 'Log in to Claude')
         self._login_in_install_slot()
-        self.d._provider_var.set('Ollama')
+        self.d._provider_var.set('Local')
         self.d._sync_provider()
         self.assertEqual(self.d._claude_login_btn.winfo_manager(), '')
 
@@ -522,7 +522,7 @@ class StatusBarRefreshTest(unittest.TestCase):
         _reset()
         self.frame = tk.Frame(_root)
         self.app = types.SimpleNamespace(settings={'ollama_host': HOST})
-        self.app.ollama_badge = tk.Label(self.frame)   # both badges are shown
+        self.app.local_badge = tk.Label(self.frame)   # both badges are shown
         self.app.claude_badge = tk.Label(self.frame)
         gui_cls = _G['gui']
         self.gui = gui_cls.__new__(gui_cls)     # no window: only the badge logic
@@ -534,7 +534,7 @@ class StatusBarRefreshTest(unittest.TestCase):
         settle()
 
     def ollama(self):
-        return self.app.ollama_badge.cget('text')
+        return self.app.local_badge.cget('text')
 
     def claude(self):
         return self.app.claude_badge.cget('text')
@@ -543,23 +543,23 @@ class StatusBarRefreshTest(unittest.TestCase):
         with mock.patch.dict(_G, OLLAMA_AVAILABLE=True,
                              claude_cli_available=lambda: False):
             self.gui.refresh_ai_badges()
-            self.assertEqual(self.ollama(), 'Ollama: OFF')
-            self.assertEqual(str(self.app.ollama_badge.cget('fg')), C['shadow'])
+            self.assertEqual(self.ollama(), 'Local: OFF')
+            self.assertEqual(str(self.app.local_badge.cget('fg')), C['shadow'])
             # Claude is a separate badge, scored on its own (CLI absent → ERR only
             # after a failed test; untested → OFF).
             self.assertEqual(self.claude(), 'Claude: OFF')
             R.mark_ai_tested('ollama', rec())
             self.gui.refresh_ai_badges()
-            self.assertEqual(self.ollama(), 'Ollama: ON')
-            self.assertEqual(str(self.app.ollama_badge.cget('fg')), C['ok'])
+            self.assertEqual(self.ollama(), 'Local: ON')
+            self.assertEqual(str(self.app.local_badge.cget('fg')), C['ok'])
             self.assertEqual(self.claude(), 'Claude: OFF')     # untouched by Ollama
 
     def test_missing_library_is_err(self):
         with mock.patch.dict(_G, OLLAMA_AVAILABLE=False):
             R.mark_ai_tested('ollama', rec())
             self.gui.refresh_ai_badges()
-            self.assertEqual(self.ollama(), 'Ollama: ERR')
-            self.assertEqual(str(self.app.ollama_badge.cget('fg')), C['err'])
+            self.assertEqual(self.ollama(), 'Local: ERR')
+            self.assertEqual(str(self.app.local_badge.cget('fg')), C['err'])
 
     def test_claude_badge_scored_independently(self):
         # The Claude badge: OFF until tested, ERR only on a failed test, ON on a
@@ -568,14 +568,14 @@ class StatusBarRefreshTest(unittest.TestCase):
                              claude_cli_available=lambda: True):
             self.gui.refresh_ai_badges()
             self.assertEqual(self.claude(), 'Claude: OFF')
-            self.assertEqual(self.ollama(), 'Ollama: OFF')
+            self.assertEqual(self.ollama(), 'Local: OFF')
             R.mark_ai_tested('claude', {'ok': True, 'msg': 'x', 'models': []})
             self.gui.refresh_ai_badges()
             self.assertEqual(self.claude(), 'Claude: ON')
             R.mark_ai_tested('claude', {'ok': False, 'msg': 'x', 'models': []})
             self.gui.refresh_ai_badges()
             self.assertEqual(self.claude(), 'Claude: ERR')
-            self.assertEqual(self.ollama(), 'Ollama: OFF')
+            self.assertEqual(self.ollama(), 'Local: OFF')
 
 
 class _FakeProxy:
@@ -605,7 +605,7 @@ class ProxyBadgeStateTest(unittest.TestCase):
 
 
 class StatusBarMatrixTest(unittest.TestCase):
-    """Status bar = the log line + Proxy badge + both AI badges (Ollama on the
+    """Status bar = the log line + Proxy badge + both AI badges (Local on the
     left, Claude on its right); no Nodes counter, no Selenium badge."""
 
     def test_rows(self):
@@ -615,8 +615,8 @@ class StatusBarMatrixTest(unittest.TestCase):
         rows = g.statusbar_matrix()
         attrs = [r.get('attr') for r in rows]
         # side='right' packs first-appended rightmost, so Claude is appended
-        # before Ollama → Ollama renders to the left of Claude.
-        self.assertEqual(attrs, ['status_lbl', 'claude_badge', 'ollama_badge',
+        # before Local → Local renders to the left of Claude.
+        self.assertEqual(attrs, ['status_lbl', 'claude_badge', 'local_badge',
                                  'proxy_badge'])
         self.assertFalse(any(r.get('var') == 'count_var' for r in rows))
         self.assertEqual(rows[-1]['text'], 'Proxy: ON :8080')
@@ -626,7 +626,7 @@ class StatusBarMatrixTest(unittest.TestCase):
         g = gui_cls.__new__(gui_cls)
         g.app = types.SimpleNamespace(settings={}, proxy=_FakeProxy(False))
         rows = {r['attr']: r for r in g.statusbar_matrix() if 'badge' in str(r.get('attr'))}
-        self.assertTrue(rows['ollama_badge']['text'].startswith('Ollama:'))
+        self.assertTrue(rows['local_badge']['text'].startswith('Local:'))
         self.assertTrue(rows['claude_badge']['text'].startswith('Claude:'))
 
 
@@ -941,12 +941,12 @@ class EngineAndGgufTest(unittest.TestCase):
         rec_ = dict(rec(), engine='llamacpp')
         _G['AI_TESTED']['ollama'] = rec_
         s = {'ollama_host': HOST, 'ollama_engine': 'llamacpp'}
-        self.assertEqual(R.ai_badge_state('Ollama', s, False), ON)
-        self.assertEqual(R.ai_badge_state('Ollama', dict(s, ollama_engine='ollama'),
+        self.assertEqual(R.ai_badge_state('Local', s, False), ON)
+        self.assertEqual(R.ai_badge_state('Local', dict(s, ollama_engine='ollama'),
                                           True), OFF)
         # an old record without an engine is an Ollama one
         _G['AI_TESTED']['ollama'] = rec()
-        self.assertEqual(R.ai_badge_state('Ollama', {'ollama_host': HOST}, True),
+        self.assertEqual(R.ai_badge_state('Local', {'ollama_host': HOST}, True),
                          ON)
 
 
