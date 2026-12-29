@@ -51,6 +51,7 @@ _MODULES = [
     'progresspopup',  # reusable import/export progress popup (splash-styled)
     'concepts',     # web-security concept definitions for the Wizard's knowledge base (data)
     'aiclient',     # AI client — KnowledgeBase + the Ollama wrapper
+    'engines',      # start / stop the local AI engines (Ollama, llama.cpp, Strata)
     'fingerprint',  # technology fingerprinting (corpus + probes)
     'scan',         # the crawler/scanner + scan modes + API-endpoint discovery
     'icons',        # graph node icons (matplotlib vector shapes)

@@ -415,7 +415,7 @@ class ConfigAiDialogTest(unittest.TestCase):
             self.assertFalse(hasattr(self.d, attr), attr)
         self.assertEqual(set(self.d._gather()),
                          {'ai_provider', 'wizard_model', 'ollama_host',
-                          'ollama_engine', 'gguf_quant', 'gguf_install',
+                          'ollama_engine', 'engine_hosts', 'gguf_quant', 'gguf_install',
                           'temperature', 'top_p', 'num_ctx',
                           'claude_model', 'wizard_enabled'})
 
@@ -800,15 +800,83 @@ class EngineAndGgufTest(unittest.TestCase):
         self.d._quant_var.set('UD-IQ4_XS')
         self.assertEqual(self.d._gather()['gguf_quant'], 'UD-IQ4_XS')
 
-    def test_engine_switch_keeps_host_and_install(self):
-        # 8080 is MitMagick's own proxy port: an engine switch never sets Host.
+    def test_each_engine_has_its_own_host(self):
+        self.d._host_var.set('http://10.0.0.9:11434/')
+        self._switch('Strata')
+        self.d._host_var.set('http://10.0.0.9:9000')
+        self._switch('llama.cpp')
+        self.assertEqual(self.d._host_var.get(), 'http://localhost:8081')
+        self._switch('Strata')
+        self.assertEqual(self.d._host_var.get(), 'http://10.0.0.9:9000')
+        g = self.d._gather()
+        self.assertEqual(g['ollama_host'], 'http://10.0.0.9:9000')
+        self.assertEqual(g['engine_hosts'], {
+            'ollama': 'http://10.0.0.9:11434',
+            'llamacpp': 'http://localhost:8081',
+            'strata': 'http://10.0.0.9:9000'})
+        self.assertEqual(R.engine_hosts(g), g['engine_hosts'])   # a restart
+        self.d._host_var.set('')                   # blank = the engine's default
+        self.assertEqual(self.d._gather()['ollama_host'], 'http://localhost:8082')
+
+    def test_old_settings_get_engine_hosts(self):
+        h = R.engine_hosts({'ollama_host': HOST, 'ollama_engine': 'llamacpp'})
+        self.assertEqual((h['ollama'], h['llamacpp']),
+                         (HOST, 'http://localhost:8081'))
+        h = R.engine_hosts({'ollama_host': 'http://x:1', 'ollama_engine': 'strata'})
+        self.assertEqual((h['ollama'], h['strata']), (HOST, 'http://x:1'))
+
+    def test_engine_switch_sets_host_and_keeps_install(self):
         for label, key in (('llama.cpp', 'llamacpp'), ('Strata', 'strata'),
                            ('Ollama', 'ollama')):
             self.d._engine_var.set(label)
             self.d._sync_engine()
-            self.assertEqual(self.d._host_var.get(), HOST)
+            self.assertEqual(self.d._host_var.get(), R.ENGINE_HOSTS[key])
             self.assertEqual(str(self.d._install_go.cget('state')), 'normal')
             self.assertEqual(self.d._gather()['ollama_engine'], key)
+
+    def _picks(self):
+        divs = self.d._model_btn._dd_dividers
+        return [o for o in self.d._model_btn._dd_options if o not in divs]
+
+    def _switch(self, label):
+        self.d._engine_var.set(label)
+        self.d._sync_engine()
+
+    def test_model_list_only_of_selected_engine(self):
+        self.d._conn_result(rec())
+        self.d._wizard_model_var.set('qwen3:4b')
+        # untested engine: nothing of Ollama's is listed or saved
+        self._switch('llama.cpp')
+        self.assertEqual(self.d._model_btn._dd_options, [self.d._NO_MODEL])
+        self.assertEqual(self.d._gather()['wizard_model'], '')
+        # tested: its own models only
+        self.d._conn_result(dict(
+            rec(host=R.ENGINE_HOSTS['llamacpp'], models=('mine.gguf',)),
+            engine='llamacpp'))
+        self.assertEqual(self._picks(), ['mine.gguf'])
+        self._switch('Strata')
+        self.assertEqual(self.d._model_btn._dd_options, [self.d._NO_MODEL])
+        # each engine gets its own pick back
+        self._switch('llama.cpp')
+        self.assertEqual(self._picks(), ['mine.gguf'])
+        self._switch('Ollama')
+        self.assertEqual(self._picks(), ['qwen3:4b'])
+        self.assertEqual(self.d._gather()['wizard_model'], 'qwen3:4b')
+
+    def test_ollama_server_is_not_another_engine(self):
+        # Ollama answers /v1/models too: its models must not be listed.
+        self._switch('llama.cpp')
+
+        class Now:
+            def __init__(self, target, **_k):
+                self.start = target
+        inbox = types.SimpleNamespace(post=lambda f: f())
+        with mock.patch.object(_G['threading'], 'Thread', Now), \
+                mock.patch.object(_G['UiInbox'], 'of', lambda _w: inbox), \
+                mock.patch.dict(_G, is_ollama_server=lambda h: True,
+                                openai_list_models=lambda h: ['qwen3:4b']):
+            self.d._test_connection()
+        self.assertEqual(self.d._model_btn._dd_options, [self.d._ERR_MODEL])
 
     def test_install_list_per_engine(self):
         # llama.cpp / Strata: the whole GGUF catalog, one section per model

@@ -68,7 +68,16 @@ def _sandbox_user_data(ns, base):
     # …and the hardware is a fixed, known machine (no nvidia-smi / lspci runs).
     ns.detect_hardware = lambda: dict(TEST_HARDWARE)
 
+    # NEVER start or stop the user's real AI servers: Manage AI does both when
+    # the engine / provider changes. (test_engines.py covers the real ones.)
+    ns.engine_running = lambda *a, **k: True
+    ns.engine_start = lambda *a, **k: (True, '')
+    ns.engine_stop = lambda *a, **k: (True, '')
+    ns.engine_reload = lambda *a, **k: False
 
+
+REAL_ENGINES = {k: getattr(mitmagick, k) for k in (
+    'engine_running', 'engine_start', 'engine_stop', 'engine_reload')}
 REAL_FETCH_GGUF_CATALOG = mitmagick.fetch_gguf_catalog
 REAL_OLLAMA_VERSION = mitmagick.ollama_version
 REAL_GGUF_AVAILABLE_QUANTS = mitmagick.gguf_available_quants

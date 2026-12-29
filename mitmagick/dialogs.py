@@ -46,7 +46,7 @@ def _csrf_arg(enabled):
 # ─────────────────────────────────────────────
 # Settings dialog
 # ─────────────────────────────────────────────
-APP_VERSION = '1.2.0'   # shown in Settings ▸ About next to the name
+APP_VERSION = '1.2.1'   # shown in Settings ▸ About next to the name
 
 # Settings ▸ Change log: (version, one line per new feature / fix) for every
 # published version. Add the new version's lines here when publishing it; the
@@ -136,6 +136,19 @@ CHANGELOG = (
         'Repeater JS render: an Options toggle that sends via a headless browser '
         "running the page's JavaScript (final DOM + JS events) instead of a raw "
         'HTTP send',
+    )),
+    ('1.2.1', (
+        'Wizard popup: ON/OFF button for the AI engine, with its live '
+        'state (Ollama online, Claude online, Server offline)',
+        'Changing the engine or provider in Manage AI turns the '
+        'previous engine off on Apply / OK',
+        'Each engine (Ollama, llama.cpp, Strata) has its own Host',
+        'llama.cpp serves every downloaded model without starting it by '
+        'hand',
+        'install.sh also installs Strata',
+        "The Model list shows only the selected engine's models",
+        'install.sh only installs: it no longer leaves the Ollama and '
+        'Tor services it installs running',
     )),
 )
 
@@ -859,6 +872,14 @@ class AISettingsDialog(_SettingsPopup):
         # name, e.g. hf.co/<org>/<Repo>-GGUF:<quant>, stays the value), and both
         # the button and its list keep one fixed width: long names are cut.
         self._model_names = {}
+        # Each engine has its own model pick (engine key → served model name):
+        # the saved one belongs to the saved engine. _sync_engine swaps them.
+        self._shown_engine = engine_key(
+            engine_label(self.settings.get('ollama_engine', 'ollama')))
+        self._engine_picks = {
+            self._shown_engine: self.settings.get('wizard_model', '')}
+        # ... and its own Host (engine key → URL), swapped the same way.
+        self._engine_hosts = engine_hosts(self.settings)
         self._model_btn._dd_label = self._model_shown
         self._model_btn._dd_fixed = True
         self._model_btn._dd_short = lambda v, n=FIELDW - 4: fit_text(
@@ -868,15 +889,15 @@ class AISettingsDialog(_SettingsPopup):
         fill_dropdown(self._model_btn, [saved_model] if saved_model
                       else [self._NO_MODEL])
         attach_tooltip(self._model_btn,
-                       'The Ollama model the Wizard chats through — any standard '
-                       'model on the server. Lists them (grouped by family) after '
+                       'The model the Wizard chats through — only those served by '
+                       'the Engine below. Lists them (grouped by family) after '
                        'a successful Test Connection, and reads "ERR: not connected" '
                        'if it fails. Names are the ones the Install list uses.')
         self._host_inline_lbl = tk.Label(self._orow, text='Host:', bg=C['bg'],
                                          font=C['font_b'], anchor='w', width=INLBLW)
         self._host_inline_lbl.pack(side='left', padx=(12, 6))
         self._host_var = tk.StringVar(
-            value=self.settings.get('ollama_host', 'http://localhost:11434'))
+            value=self._engine_hosts[self._shown_engine])
         self._host_entry = Entry95(self._orow, textvariable=self._host_var,
                                    width=FIELDW)
         # fill+expand lets the entry grow past its FIELDW natural width; the
@@ -885,8 +906,10 @@ class AISettingsDialog(_SettingsPopup):
         self._host_entry.pack(side='left', fill='x', expand=True)
         self._host_spacer = tk.Frame(self._orow, bg=C['bg'], width=0)
         self._host_spacer.pack(side='left')
-        attach_tooltip(self._host_entry, 'Base URL of the Ollama server (default '
-                                         'http://localhost:11434).')
+        attach_tooltip(self._host_entry, 'Base URL of the selected engine\'s server; '
+                       'each engine keeps its own. Defaults: Ollama '
+                       'http://localhost:11434, llama.cpp http://localhost:8081, '
+                       'Strata http://localhost:8082.')
 
         # ── Line 3 (Ollama only) — Engine, with its line-mate on the right: the
         #    GGUF Quant applied when installing a Hugging Face GGUF model. ──
@@ -905,9 +928,10 @@ class AISettingsDialog(_SettingsPopup):
                        'The local engine serving the model. Ollama: its own API '
                        '(Install pulls models onto it). llama.cpp (llama-server) '
                        'and Strata: the OpenAI-style /v1 API at Host (Install '
-                       'downloads the GGUF to ~/.mitmagick/models; start the '
-                       'server with it, e.g. llama-server -m <file> --port 8081 — '
-                       '8080 is the MitMagick proxy). Host is never changed for you.')
+                       'downloads the GGUF to ~/.mitmagick/models). Each engine '
+                       'has its own Host. Applying another engine turns the '
+                       'previous one off; turn this one on with the ON/OFF '
+                       'button of the Wizard popup.')
         self._quant_lbl = tk.Label(self._erow, text='Quant:', bg=C['bg'],
                                    font=C['font_b'], anchor='w', width=INLBLW)
         self._quant_lbl.pack(side='left', padx=(12, 6))
@@ -1127,6 +1151,20 @@ class AISettingsDialog(_SettingsPopup):
         Btn(bar, text='Test Connection',
             command=self._test_connection).pack(side='left')
 
+    def _apply(self):
+        """Apply the settings and, when the provider or engine changed, turn the
+        other engines off. Merely picking another one in the dropdowns, or
+        Cancel, never does. (The Wizard popup has the ON/OFF button.)"""
+        def chosen():
+            return (self.settings.get('ai_provider') == 'claude'
+                    or self.settings.get('ollama_engine') or 'ollama')
+        before = chosen()
+        super()._apply()
+        if chosen() != before:
+            others = other_engines(self.settings)
+            forget_engine_test([k for k, _h in others])
+            run_engine_work(self.master, lambda: stop_engines(others))
+
     @staticmethod
     def _model_label(name):
         """A model's name as listed: Ollama's implicit ':latest' tag dropped."""
@@ -1157,15 +1195,17 @@ class AISettingsDialog(_SettingsPopup):
                 self._claude_model_var.set(claude_model_label(
                     self.settings.get('claude_model', 'default')))
             return
-        # Ollama: the dropdown doubles as the result display.
+        # Local: the dropdown doubles as the result display.
+        self._keep_pick()
         if failed:
             self._model_btn._dd_dividers = set()
             fill_dropdown(self._model_btn, [self._ERR_MODEL])
             return
         cur = self._wizard_model_var.get()
         if cur in (self._NO_MODEL, self._EMPTY_MODEL,
-                   self._ERR_MODEL):             # fall back to the saved pick
-            cur = self._model_label(self.settings.get('wizard_model', ''))
+                   self._ERR_MODEL):             # fall back to the engine's pick
+            cur = self._model_label(
+                self._engine_picks.get(self._shown_engine, ''))
             if cur == 'wizard-ai':
                 cur = ''
         models = [self._model_label(m) for m in
@@ -1239,9 +1279,30 @@ class AISettingsDialog(_SettingsPopup):
         return ollama_test_for(self._host_var.get(),
                                engine=engine_key(self._engine_var.get()))
 
+    def _keep_pick(self):
+        """Remember the shown model (unless a placeholder) as its engine's pick."""
+        cur = self._wizard_model_var.get().strip()
+        if cur and cur not in (self._NO_MODEL, self._EMPTY_MODEL,
+                               self._ERR_MODEL):
+            self._engine_picks[self._shown_engine] = cur
+
+    def _keep_host(self):
+        """Remember the shown Host as its engine's (blank = the default) and
+        return it."""
+        host = (self._host_var.get().strip().rstrip('/')
+                or ENGINE_HOSTS[self._shown_engine])
+        self._engine_hosts[self._shown_engine] = host
+        return host
+
     def _sync_engine(self):
-        """An Engine change: refill the install list for the engine and show its
-        last test. Host is left exactly as the user set it."""
+        """An Engine change: refill the install list for the engine, and list only
+        that engine's models (its last test and its own pick, never the previous
+        engine's). Host switches to the engine's own address."""
+        self._keep_pick()
+        self._keep_host()
+        self._shown_engine = engine_key(self._engine_var.get())
+        self._wizard_model_var.set(self._NO_MODEL)
+        self._host_var.set(self._engine_hosts[self._shown_engine])
         self._sync_engine_state()
         self._show_test(self._ollama_test())
 
@@ -1403,10 +1464,19 @@ class AISettingsDialog(_SettingsPopup):
         downloaded, merged and imported — see ollama_install_gguf), and on success
         it joins the Model list (via a fresh Test Connection of the same host).
         llama.cpp / Strata: download the GGUF at the chosen Quant to
-        ~/.mitmagick/models, for the server to be started with."""
+        ~/.mitmagick/models, for the engine to serve when it is turned on."""
         name, quant = self._install_var.get().strip(), self._quant_var.get()
         engine = engine_key(self._engine_var.get())
         if not name or quant == NO_GGUF_QUANT:
+            return
+        host = self._host_var.get()
+        if engine == 'ollama' and engine_local_port(host) is not None \
+                and not engine_running(engine, host, timeout=1):
+            self.run_child_dialog(
+                messagebox.showinfo, 'Install model',
+                'Ollama is off, and it installs models itself.\n\n'
+                'Turn it on first with the ON/OFF button at the top left '
+                'of the Wizard popup.')
             return
         # Never blocked: every incompatibility is shown, the user decides.
         warns = install_warnings(name, quant, engine, HW_INFO[0],
@@ -1457,12 +1527,11 @@ class AISettingsDialog(_SettingsPopup):
             else:
                 ok, msg = gguf_download(name, quant, progress=progress,
                                         cancel=cancel)
-                line = ('✔ AI: downloaded %s %s → %s (start llama-server / '
-                        'Strata with this file)' if ok else
+                line = ('✔ AI: downloaded %s %s → %s' if ok else
                         '✖ AI (download %s %s): %s') % (label, quant, msg)
             log_event(line)
             done_msg = (('Installed: %s' % msg) if engine == 'ollama'
-                        else 'Downloaded: %s — start %s with this file.'
+                        else 'Downloaded: %s — %s serves it once it is ON.'
                         % (msg, engine_label(engine))) if ok else (
                 'Aborted — nothing was installed.' if msg == ABORTED
                 else 'Failed: %s' % msg)
@@ -1471,7 +1540,22 @@ class AISettingsDialog(_SettingsPopup):
                 pop.finish(ok=ok, msg=done_msg)
                 # a failure stays in the popup (red X + the error), no 2nd popup
                 self._install_done(ok and engine == 'ollama', host)
+                if ok and engine == 'llamacpp':
+                    self._reload_engine(engine, host)
             inbox.post(end)
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _reload_engine(self, engine, host):
+        """A model was downloaded: a running llama.cpp is restarted to list it."""
+        num_ctx = NUM_CTX_STEPS[int(self._ctx_var.get())]
+        inbox = UiInbox.of(self)
+
+        def worker():
+            if engine_reload(engine, host, num_ctx):
+                inbox.post(lambda: self._shown_engine == engine
+                           and self._provider_var.get() != 'Claude'
+                           and self._test_connection())
 
         threading.Thread(target=worker, daemon=True).start()
 
@@ -1517,7 +1601,7 @@ class AISettingsDialog(_SettingsPopup):
         model = self._wizard_model_var.get().strip()
         if model in (self._NO_MODEL, self._EMPTY_MODEL,
                      self._ERR_MODEL):          # placeholders, not a pick:
-            model = self.settings.get('wizard_model', '')  # keep the saved model
+            model = self._engine_picks.get(self._shown_engine, '')  # keep its own
         clabel = self._claude_model_var.get()
         claude_model = (self.settings.get('claude_model', 'default')
                         if clabel == self._ERR_MODEL      # keep the saved choice
@@ -1526,7 +1610,8 @@ class AISettingsDialog(_SettingsPopup):
             'ai_provider': 'claude' if self._provider_var.get() == 'Claude'
             else 'ollama',
             'wizard_model': model,
-            'ollama_host': self._host_var.get().strip().rstrip('/'),
+            'ollama_host': self._keep_host(),
+            'engine_hosts': dict(self._engine_hosts),
             'ollama_engine': engine_key(self._engine_var.get()),
             'gguf_quant': self._quant_held or self._quant_var.get(),
             'gguf_install': gguf_label_name(self._install_var.get()),
@@ -1565,21 +1650,7 @@ class AISettingsDialog(_SettingsPopup):
         inbox = UiInbox.of(self)
 
         def worker():
-            detail = ''
-            try:
-                if engine == 'ollama':
-                    r = requests.get(url, timeout=6)
-                    r.raise_for_status()
-                    models = sorted(m.get('name', '') for m in
-                                    r.json().get('models', []) if m.get('name'))
-                else:
-                    models = openai_list_models(host)
-                rec = {'host': host, 'engine': engine, 'ok': True,
-                       'msg': f'●  Connected — {len(models)} model(s)',
-                       'models': models}
-            except Exception as e:
-                rec = fail('Could not connect')
-                detail = str(e)
+            rec, detail = test_engine(engine, host)
             inbox.post(lambda: self._conn_result(rec, detail))
 
         threading.Thread(target=worker, daemon=True).start()

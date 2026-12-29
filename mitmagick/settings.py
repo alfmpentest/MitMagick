@@ -22,6 +22,9 @@ DEFAULT_SETTINGS = {
     # 'ollama', 'llamacpp' (llama.cpp's llama-server) or 'strata'. The last two
     # speak the OpenAI-style API at ollama_host.
     'ollama_engine':    'ollama',
+    # Each engine's own Host (engine key → URL; a missing one = its default in
+    # aiclient.ENGINE_HOSTS). ollama_host is the selected engine's, the one used.
+    'engine_hosts':     {},
     # The GGUF quantization appended when installing a Hugging Face GGUF model
     # (Manage AI ▸ Quant): one of aiclient.GGUF_QUANTS.
     'gguf_quant':       'UD-Q4_K_M',
