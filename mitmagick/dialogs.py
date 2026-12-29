@@ -46,7 +46,7 @@ def _csrf_arg(enabled):
 # ─────────────────────────────────────────────
 # Settings dialog
 # ─────────────────────────────────────────────
-APP_VERSION = '1.2.1'   # shown in Settings ▸ About next to the name
+APP_VERSION = '1.3.0'   # shown in Settings ▸ About next to the name
 
 # Settings ▸ Change log: (version, one line per new feature / fix) for every
 # published version. Add the new version's lines here when publishing it; the
@@ -149,6 +149,21 @@ CHANGELOG = (
         "The Model list shows only the selected engine's models",
         'install.sh only installs: it no longer leaves the Ollama and '
         'Tor services it installs running',
+    )),
+    ('1.3.0', (
+        'Renamed Proto-polluter to DOMer and gave it a mode dropdown that '
+        'switches between its tools, a DOM-Invader-style DOM-vulnerability '
+        'workbench',
+        'DOMer source \u2192 sink (canary) tracer: inject a canary into query, '
+        'hash, cookie, localStorage, sessionStorage, postMessage and form-field '
+        'sources and report every DOM-XSS sink it reaches, with JavaScript stack '
+        'traces and an auto-click/auto-fire option',
+        'DOMer prototype pollution adds cookie and web-message (postMessage) '
+        'source vectors alongside query and hash',
+        'DOMer postMessage monitor and replay: watch the messages a page '
+        'receives and send a crafted message to probe for sinks',
+        'DOMer augmented-DOM view: snapshot the live DOM with shadow roots '
+        'expanded',
     )),
 )
 
@@ -3914,7 +3929,7 @@ class RepeaterDialog(ModalToplevel):
         def run():
             t0 = time.time()
             try:
-                res = pp_capture(url, settle_ms=800)
+                res = dom_capture(url, settle_ms=800)
                 err = None
             except Exception as e:
                 res, err = None, e
