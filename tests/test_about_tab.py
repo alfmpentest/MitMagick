@@ -25,7 +25,7 @@ TOOLS = ['Selenium', 'Requests', 'BeautifulSoup4', 'Cryptography',
          'bcrypt',
          'python-Wappalyzer', 'dnspython', 'python-whois']
 PER_COL = (len(TOOLS) + 1) // 2      # column-major, 2 columns
-VERSION = 'v1.2.0'
+VERSION = 'v1.2.1'
 
 
 D = R            # modules share one namespace (see mitmagick/__init__.py)

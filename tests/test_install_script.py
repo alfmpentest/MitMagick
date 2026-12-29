@@ -109,6 +109,17 @@ class InstallRename(unittest.TestCase):
                                  r'|^/usr/local/bin/websocat$',
                                  'unexpected removal: ' + line)
 
+    def test_installs_only_never_starts_a_service(self):
+        """No service is enabled or started, and one that a package or the
+        Ollama installer started is turned off — only if this run installed it."""
+        code = '\n'.join(l for l in self.src.splitlines()
+                         if not l.lstrip().startswith(('#', 'c_info', 'echo')))
+        self.assertNotRegex(code, r'systemctl (enable|start|restart)|ollama serve'
+                                  r'|service \w+ start|strata launch')
+        self.assertIn('[ -n "$HAD_TOR" ] || service_off tor', code)
+        self.assertIn('[ -n "$HAD_OLLAMA" ] || service_off ollama', code)
+        self.assertLess(code.index('HAD_OLLAMA='), code.index('apt-get update'))
+
     def test_user_facing_text(self):
         self.assertIn('MitMagick installed.', self.src)
         self.assertRegex(self.src, r"search 'MitMagick'")

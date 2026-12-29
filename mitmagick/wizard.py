@@ -847,6 +847,122 @@ class WizardMemory:
             dbg_exc('wizard memory distill failed', cat='wizard')
 
 
+class EnginePowerBar(tk.Frame):
+    """The ON/OFF button of the AI engine set in Manage AI, and its state:
+    'Ollama online' / 'Claude online' … or 'Server offline'. The button is blocked
+    for Claude and for a Host on another machine (only the state is shown)."""
+    POLL_MS = 5000                  # how often the state is checked
+    CLAUDE_POLL_MS = 60000          # … with Claude (it runs the CLI)
+
+    def __init__(self, parent, window, settings_source):
+        """`window`: the main window (it outlives the Wizard popup);
+        `settings_source()` returns the live app settings."""
+        super().__init__(parent, bg=C['bg'])
+        self._window, self._settings = window, settings_source
+        self._online = None          # None = not known yet
+        self._busy = ''              # 'Starting…' / 'Stopping…' meanwhile
+        self._seq = 0                # numbers the checks (drops old ones)
+        self._job = None
+        self.btn = Btn(self, text='OFF', width=5, font=C['font_b'],
+                       command=self._click)
+        self.btn.pack(side='left')
+        self.label = tk.Label(self, bg=C['bg'], font=C['font_b'], anchor='w')
+        self.label.pack(side='left', padx=(6, 0))
+        attach_tooltip(self.btn,
+                       'Turns the AI engine set in Manage AI on (green) or off '
+                       '(red). Ollama is a system service, so your password may '
+                       'be asked for. llama.cpp serves every downloaded model; '
+                       'Strata one: the chosen model, else the newest. Blocked '
+                       'for Claude and for a Host on another machine.')
+        self.refresh()
+
+    def _target(self):
+        """(engine, Host) set in Manage AI; ('claude', '') for Claude."""
+        s = self._settings() or {}
+        if s.get('ai_provider') == 'claude':
+            return 'claude', ''
+        engine = s.get('ollama_engine') or 'ollama'
+        return engine, norm_ollama_host(engine_hosts(s).get(engine))
+
+    def paint(self):
+        engine, host = self._target()
+        local = engine != 'claude' and engine_local_port(host) is not None
+        on = bool(local and self._online)
+        bg = C['btn'] if not local else C['ok'] if on else C['err']
+        name = 'Claude' if engine == 'claude' else engine_label(engine)
+        text, fg = 'Server offline', C['err']
+        if self._busy or self._online is None:
+            text, fg = self._busy or 'Checking…', C['black']
+        elif self._online:
+            text, fg = '%s online' % name, C['ok']
+        try:
+            self.btn.config(
+                text='ON' if on else 'OFF', bg=bg, activebackground=bg,
+                fg='#ffffff', activeforeground='#ffffff',
+                disabledforeground='#d0d0d0' if local else C['shadow'],
+                state='normal' if local and not self._busy
+                and self._online is not None else 'disabled')
+            self.label.config(text=text, fg=fg)
+        except tk.TclError:
+            pass
+
+    def refresh(self, changed=False):
+        """Check the state on a worker thread, now and then every few seconds.
+        `changed`: the settings changed, so the shown state is not theirs."""
+        if not self.winfo_exists():
+            return
+        if self._job is not None:
+            self.after_cancel(self._job)
+        if changed:
+            self._online = None
+        self._seq += 1
+        seq, (engine, host) = self._seq, self._target()
+        self.paint()
+        self._job = self.after(self.CLAUDE_POLL_MS if engine == 'claude'
+                               else self.POLL_MS, self.refresh)
+        inbox = UiInbox.of(self)
+
+        def done(online):
+            if seq == self._seq and not self._busy:
+                self._online = online
+                self.paint()
+
+        def worker():
+            online = claude_logged_in() if engine == 'claude' \
+                else engine_running(engine, host)
+            inbox.post(lambda: done(online))
+
+        threading.Thread(target=worker, daemon=True).start()
+
+    def _click(self):
+        """Stop the engine, or start it and record a connection test, so its
+        models are listed in Manage AI and the status bar reads ON."""
+        engine, host = self._target()
+        s = dict(self._settings() or {})
+        stop, tested = bool(self._online), []
+        self._busy = 'Stopping…' if stop else 'Starting…'
+        self.paint()
+
+        def work():
+            if stop:
+                return engine_stop(engine, host)
+            ok, msg = engine_start(engine, host, s.get('num_ctx') or 8192,
+                                   (s.get('wizard_model'), s.get('gguf_install')))
+            if ok:
+                tested.append(test_engine(engine, host)[0])
+            return ok, msg
+
+        def done(ok):
+            if ok and stop:
+                forget_engine_test([engine])
+            for rec in tested:
+                mark_ai_tested('ollama', rec)
+                set_ollama_test(rec)
+            self._busy = ''
+            self.refresh(changed=True)
+        run_engine_work(self._window, work, done)
+
+
 class WizardAssistantDialog(tk.Toplevel):
     """The animated Wizard: a Merlin character that runs the anim.txt cycles —
     greets on open, idles with rests, reacts while you type in the chat, thinks
@@ -863,7 +979,7 @@ class WizardAssistantDialog(tk.Toplevel):
                  geometry='', on_geometry=None,
                  node_source=None, history_source=None, tech_source=None,
                  schedule=None, character_enabled=True, node_entry_source=None,
-                 view_opts=None, on_view=None):
+                 view_opts=None, on_view=None, settings_source=None):
         """Build over a loaded MerlinAgent + the app's `ollama` client. `geometry`
         ('WxH+X+Y') restores the last position/size; `on_geometry(geom)` is called
         with the current geometry when the popup closes so it can be remembered.
@@ -877,12 +993,14 @@ class WizardAssistantDialog(tk.Toplevel):
         by id, a node's tests follow it through a rename. Manage AI is opened from Options ▾ ▸ Guidance ▸ AI-Helper.
         `character_enabled=False` leaves the character's
         place empty and shows the transcript in a plain text box instead of the
-        speech balloon; see set_character_enabled()."""
+        speech balloon; see set_character_enabled(). `settings_source()` returns
+        the live app settings, for the engine's ON/OFF button."""
         super().__init__(parent, bg=C['bg'])
         self.agent = agent
         self.ai = ai
         self.model = model
         self.on_geometry = on_geometry
+        self._settings_source = settings_source or dict
         self.node_source = node_source
         self.node_entry_source = node_entry_source
         self.history_source = history_source
@@ -956,6 +1074,7 @@ class WizardAssistantDialog(tk.Toplevel):
                     self.transcript.config(bg=self._balloon_bg)
                 except tk.TclError:
                     pass
+            self.power.paint()
             self._apply_view()          # code box + syntax colours, new palette
             self._draw_balloon()
         try:
@@ -1020,6 +1139,9 @@ class WizardAssistantDialog(tk.Toplevel):
         # The wizard sits on the plain panel grey (like the Office Assistant).
         left = tk.Frame(body, bg=C['bg'])
         left.pack(side='left', fill='y')
+        # Top-left corner: the AI engine's ON/OFF button and its state.
+        self.power = EnginePowerBar(left, self.master, self._settings_source)
+        self.power.pack(side='top', fill='x')
         w, h = self.agent.display_size() if self.agent.available() else (128, 128)
         # Starts on a blank image of the character's size: a Label's width/height
         # count pixels only once it has an image (characters before that, which

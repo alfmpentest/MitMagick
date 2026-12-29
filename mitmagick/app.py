@@ -1737,6 +1737,7 @@ class app:
             win.kb = getattr(self.ai, 'kb', None)
             win.model = self._active_model(s)
             win.set_character_enabled(s.get('wizard_enabled', True))
+            win.power.refresh(changed=True)
         # Changed a config → Wizard reacts.
         self._wizard_react('magic')
         # Concurrent-browser cap: apply live so raising it mid-scan immediately
@@ -2121,7 +2122,8 @@ class app:
                                                          False),
                        'color_schema': self.settings.get('wizard_color_schema',
                                                          True)},
-            on_view=self._save_wizard_view)
+            on_view=self._save_wizard_view,
+            settings_source=lambda: self.settings)
 
     # ── data sources for the Wizard's Analyze buttons ──
     @staticmethod

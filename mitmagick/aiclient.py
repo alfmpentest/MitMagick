@@ -906,14 +906,33 @@ def ollama_install_name(name, quant=None):
 # stored key). Ollama speaks its own API; llama.cpp's llama-server and Strata
 # (Niko Veit's engine, which splits large MoE models across GPU, RAM and SSD)
 # both serve the OpenAI-style /v1/chat/completions, which they share one client
-# for. Switching engines never touches Host: the user sets the port the server
-# listens on (llama-server's own default, 8080, is MitMagick's proxy port, so
-# start it on another one, e.g. --port 8081).
+# for. Each engine keeps its own Host (ENGINE_HOSTS = the defaults).
 OLLAMA_ENGINES = (
     ('Ollama', 'ollama'),
     ('llama.cpp', 'llamacpp'),
     ('Strata', 'strata'),
 )
+# (Not 8080, a usual default of these servers: it is MitMagick's proxy port.)
+ENGINE_HOSTS = {
+    'ollama': 'http://localhost:11434',
+    'llamacpp': 'http://localhost:8081',
+    'strata': 'http://localhost:8082',
+}
+
+
+def engine_hosts(settings):
+    """{engine key: its Host} from the settings: the saved ones over the
+    defaults, the selected engine's being ollama_host. Settings from before
+    engines had their own Host may pair llama.cpp / Strata with Ollama's default
+    address: that one is not theirs, so they get their default."""
+    saved = settings.get('engine_hosts') or {}
+    hosts = {k: saved.get(k) or d for k, d in ENGINE_HOSTS.items()}
+    engine = engine_key(engine_label(settings.get('ollama_engine')))
+    host = (settings.get('ollama_host') or '').strip().rstrip('/')
+    if host and (engine == 'ollama' or saved
+                 or host != ENGINE_HOSTS['ollama']):
+        hosts[engine] = host
+    return hosts
 
 
 def engine_label(key):
@@ -1777,6 +1796,17 @@ def openai_list_models(host, timeout=6):
     r.raise_for_status()
     return sorted(m.get('id', '') for m in (r.json().get('data') or [])
                   if m.get('id'))
+
+
+def is_ollama_server(host, timeout=6):
+    """True when `host` is an Ollama server: only Ollama serves /api/version
+    (it also answers the OpenAI-style /v1 API, like llama.cpp and Strata).
+    Raises on a connection error."""
+    r = requests.get(openai_base(host) + '/api/version', timeout=timeout)
+    try:
+        return r.status_code == 200 and 'version' in r.json()
+    except (ValueError, TypeError):
+        return False
 
 
 # ── Install progress ──

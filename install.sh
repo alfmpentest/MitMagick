@@ -4,8 +4,10 @@
 # --------------------
 # - installs system tools (apt) and Python deps (pip --break-system-packages)
 # - installs the Claude Code CLI (optional AI backend for the Wizard)
-# - installs llama.cpp's llama-server + llama-gguf-split (optional, for the Wizard's
-#   local engines and GGUF models)
+# - installs the Wizard's local AI engines (optional): Ollama, llama.cpp
+#   (llama-server + llama-gguf-split) and Strata
+# - only INSTALLS: no service is left running or enabled by it. The AI engines
+#   are turned on and off in the app (ON/OFF in the Wizard popup)
 # - installs MitMagick to ~/.mitmagick
 # - adds a permanent `mitmagick` alias to your shell rc
 # - generates a Chicago95-style window-with-magnifier icon
@@ -85,6 +87,17 @@ fi
 # headless box with no GPU — without it hashcat finds no device and aborts
 # before trying a single candidate.
 APT_PKGS="python3 python3-pip python3-tk x11-xserver-utils firefox-esr libnss3-tools whatweb nmap wafw00f httpx-toolkit tor fonts-comic-neue librsvg2-bin hashcat hashid pocl-opencl-icd"
+HAD_TOR=""; command -v tor >/dev/null 2>&1 && HAD_TOR=1
+HAD_OLLAMA=""; command -v ollama >/dev/null 2>&1 && HAD_OLLAMA=1
+# Some packages enable and start their service on install (Debian's tor, the
+# Ollama installer): undo that for one this run installed. One that was already
+# here is left as the user has it.
+service_off() {  # $1 = systemd service
+    [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1 || return 0
+    $SUDO systemctl disable --now "$1" >/dev/null 2>&1 \
+        && c_ok "$1: installed, not running" \
+        || c_warn "could not turn off the $1 service: sudo systemctl disable --now $1"
+}
 c_info "Updating apt and installing system packages…"
 $SUDO apt-get update -y || c_warn "apt update failed — continuing"
 for pkg in $APT_PKGS; do
@@ -157,6 +170,7 @@ done
 # Exit country / New Identity) stays off by default — add ControlPort to
 # /etc/tor/torrc to enable it.
 if command -v tor >/dev/null 2>&1; then
+    [ -n "$HAD_TOR" ] || service_off tor
     c_info "Tor installed (client). Start it yourself, then configure it in-app:"
     c_info "  • systemd:     sudo systemctl enable --now tor"
     c_info "  • sysv/WSL:    sudo service tor start"
@@ -166,7 +180,8 @@ fi
 # ── 2c. Ollama server (default local AI backend for the Wizard) ─────────────
 # The pip "ollama" package above is only the Python client: the Wizard also
 # needs the Ollama server itself. Install it with the official installer (it
-# uses sudo itself and, where systemd runs, enables the `ollama` service). It's
+# uses sudo itself and, where systemd runs, enables and starts the `ollama`
+# service, which is turned off again: the Wizard popup's ON/OFF button starts it). It's
 # optional — MitMagick runs without it, only the AI features stay inert — so
 # every step only warns on failure.
 if command -v ollama >/dev/null 2>&1; then
@@ -182,9 +197,7 @@ else
     if command -v ollama >/dev/null 2>&1; then
         OLLAMA_VER="$(ollama --version 2>/dev/null | head -n1)"
         c_ok "Ollama installed${OLLAMA_VER:+: $OLLAMA_VER}"
-        if ! command -v systemctl >/dev/null 2>&1 || [ ! -d /run/systemd/system ]; then
-            c_info "  No systemd here (e.g. WSL): start it yourself with  ollama serve &"
-        fi
+        [ -n "$HAD_OLLAMA" ] || service_off ollama
     else
         c_warn "Ollama not installed — the Wizard's Ollama provider needs it."
         c_warn "  Install it later:  curl -fsSL https://ollama.com/install.sh | sh"
@@ -235,8 +248,7 @@ fi
 # (llama-cli, llama-server, llama-bench, llama-quantize) and llama.cpp-tools-extra
 # (llama-gguf-split, which Install also needs with the OLLAMA engine: big models
 # come split in parts, which Ollama can't pull, so they are merged and imported).
-# Optional: only warns. Strata, the other OpenAI-style engine offered, ships its
-# own GPU-specific installer, so it is NOT installed here — see the end notes.
+# Optional: only warns.
 for pkg in llama.cpp-tools llama.cpp-tools-extra; do
     case "$pkg" in
         llama.cpp-tools)       bin=llama-server ;;
@@ -251,6 +263,27 @@ for pkg in llama.cpp-tools llama.cpp-tools-extra; do
         c_warn "  Install it later:  sudo apt install $pkg"
     fi
 done
+
+# ── 2f. Strata (optional local engine for the Wizard) ───────────────────────
+# Its official installer puts the `strata` command in ~/.local/bin: no root, and
+# nothing is started. The engine for the graphics card is downloaded by Strata
+# the first time it is turned on. Supported GPUs only.
+if command -v strata >/dev/null 2>&1 || [ -x "$HOME/.local/bin/strata" ]; then
+    c_ok "Strata: already installed"
+else
+    c_info "Installing Strata (optional — a local engine for large MoE models)…"
+    STRATA_URL="https://github.com/Niko1221/Strata/releases/latest/download/install.sh"
+    if command -v curl >/dev/null 2>&1; then
+        curl -fsSL --connect-timeout 15 --max-time 120 "$STRATA_URL" | sh
+    elif command -v wget >/dev/null 2>&1; then
+        wget -qO- "$STRATA_URL" | sh
+    fi
+    if command -v strata >/dev/null 2>&1 || [ -x "$HOME/.local/bin/strata" ]; then
+        c_ok "Strata installed"
+    else
+        c_warn "Strata not installed (optional — see https://github.com/Niko1221/Strata#install)"
+    fi
+fi
 
 # ── 3. Install MitMagick ─────────────────────────────────────────────────────
 c_info "Installing MitMagick to $INSTALL_DIR"
@@ -428,16 +461,14 @@ echo "    • Run from a new terminal:   mitmagick"
 echo "      (or in this one:           $ALIAS_CMD )"
 echo "    • Or launch it from the applications menu (search 'MitMagick')."
 echo "    • Reload your shell to pick up the alias:  source your rc, or open a new terminal."
+echo "    • The local AI engines (Ollama, llama.cpp, Strata) are installed but not running:"
+echo "      choose one in Manage AI ▸ Engine and turn it on with the Wizard popup's ON/OFF button."
 echo "    • AI models run raw (no Modelfile / persona): in Manage AI pick one under Install"
 echo "      ((O) = its abliterated variant), click Install model, then Test Connection and"
 echo "      set it as the Model. Temp / top_p / num_ctx are the Sampling sliders there."
-echo "    • Local engines (Manage AI ▸ Engine): Ollama, llama.cpp or Strata. MitMagick's proxy"
-echo "      listens on :8080, which is also llama-server's and Strata's default — run them"
-echo "      on another port (e.g. llama-server -m <model.gguf> --port 8081) and set Host."
-echo "      Install offers every Unsloth GGUF chat model on Hugging Face (plus abliterated"
+echo "    • Install (Manage AI) offers every Unsloth GGUF chat model on Hugging Face (plus abliterated"
 echo "      ones) for all three engines; llama.cpp / Strata get the files in"
 echo "      ~/.mitmagick/models."
-echo "    • Strata (optional, supported GPUs only): https://github.com/Niko1221/Strata#install"
 if command -v claude >/dev/null 2>&1 || [ -x "$HOME/.local/bin/claude" ]; then
     echo "    • Claude backend (optional): open a new terminal and run 'claude' once to log in,"
     echo "      then choose Claude as the Provider in Manage AI. Ollama is the default backend."
