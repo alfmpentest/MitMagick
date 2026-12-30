@@ -46,7 +46,7 @@ def _csrf_arg(enabled):
 # ─────────────────────────────────────────────
 # Settings dialog
 # ─────────────────────────────────────────────
-APP_VERSION = '1.3.1'   # shown in Settings ▸ About next to the name
+APP_VERSION = '1.3.2'   # shown in Settings ▸ About next to the name
 
 # Settings ▸ Change log: (version, one line per new feature / fix) for every
 # published version. Add the new version's lines here when publishing it; the
@@ -177,6 +177,12 @@ CHANGELOG = (
         'DOMer no longer stays stuck as busy when the type is switched '
         'during a scan',
         'Menu rows that share a label now each run their own action',
+    )),
+    ('1.3.2', (
+        'Scan Settings has a Set target section: Set target URL and Set '
+        'scope each open a small popup',
+        "The main window's toolbar is a single row, without the Target URL "
+        'and Scope fields',
     )),
 )
 
@@ -2902,7 +2908,7 @@ _SR_STATE = {'complete': 'ok', 'running': 'warn', 'stopped': 'warn',
              'failed': 'err'}
 _SR_CODE_ROLE = {'1xx': 'number', '2xx': 'ok', '3xx': 'url', '404': 'warn',
                  '4xx': 'warn', '5xx': 'err', 'no response': 'dim'}
-_SR_DIM_START = ('No ', 'Choose Scan Settings', 'Enter a Target', '(')
+_SR_DIM_START = ('No ', 'Choose Scan Settings', 'Set a target', '(')
 _SR_ERR_LABELS = ('errors', 'missing')
 _SR_WARN_LABELS = ('not requested (seeded only)', '404 probes')
 

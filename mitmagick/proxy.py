@@ -3645,7 +3645,7 @@ class ProxyHistoryDialog(tk.Toplevel):
     def _build(self):
         """The filter bar, the list ▸ four-box split, the annotation row and the
         two search bars (Fuzzer style: 'Search:' under the table, 'Search all:'
-        under the boxes). The list is scoped by the main window's scope field."""
+        under the boxes). The list is scoped by the main window's scope."""
         # ── filter bar: method / status / tag / URL-regex ──
         # Narrows which rows are listed (AND-ed; blank = any). The Search box
         # above then runs a full-text regex over the filtered rows' headers AND

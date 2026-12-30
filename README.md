@@ -93,7 +93,7 @@ Models run **raw**: there is no Modelfile, persona or build script, so the model
 ## Running a scan
 
 1. **Launch** MitMagick (`mitmagick`, the apps-menu entry, or `python3 ~/.mitmagick/mitmagick.py`).
-2. **Enter a target URL** in the toolbar (e.g. `https://example.com`).
+2. **Set a target URL** in **Scan Settings ▾ ▸ Set target ▸ Set target URL** (e.g. `https://example.com`).
 3. Pick a **Mode** (see below).
 4. Click **SCAN TARGET** (or press Enter in the URL field).
 
@@ -104,11 +104,10 @@ The main window is laid out as **Site Structure** (tree, left) | **Proxy** (inte
 ### The toolbar
 
 ```
-[ MITMAGICK ]  Target URL: [______________]   Scope: [______________]
 [ Scan Results ] [ Scan Settings ▾ ]  [ SCAN TARGET ] [ STOP ]  ▓▓▓░ status   [ Report ] ⚙ Settings
 ```
 
-**Scope** (next to Target URL) constrains both the crawl and the proxy: `*` is a wildcard and comma/newline separates OR'd patterns (e.g. `https://*.example.com/*`). Empty = no restriction. **Any request that doesn't match the scope is never sent** — by the crawler or the proxy. Press Enter to apply it to a running proxy.
+**Scan Settings ▾ ▸ Set target** sets the **target URL** and the **scope**, each in a small popup. The **scope** constrains both the crawl and the proxy: `*` is a wildcard and comma/newline separates OR'd patterns (e.g. `https://*.example.com/*`). Empty = no restriction. **Any request that doesn't match the scope is never sent** — by the crawler or the proxy. OK applies it to a running proxy at once.
 
 The crawl is **unbounded** — there's no max-pages cap; it follows every in-scope page it finds. Throttle resource use via the **Max concurrent browsers** / **Max fingerprint workers** settings (see [Settings](#settings)).
 

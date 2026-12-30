@@ -94,7 +94,7 @@ class AppWiring(unittest.TestCase):
         for kind in ('browser', 'fuzzing', 'tech'):
             t = self.a._scan_result_text(kind, '')
             self.assertIn('No results yet', t)
-            self.assertIn('Enter a Target URL', t)
+            self.assertIn('Set a target URL', t)
 
     def test_opens_with_no_target_and_no_results(self):
         a = self.a

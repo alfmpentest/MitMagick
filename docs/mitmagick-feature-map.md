@@ -16,7 +16,7 @@ closest manual workflow.
 - **Shared toolkit:** every Proxy / Repeater / Fuzzer / Node-Inspector / History
   Options ▾ carries **Encode**, **Decode**, **Sign**, **Crack**, **Encrypt** (the
   `tools_rows` section), operating on the panel's text boxes / selection.
-- Toolbar reads: `[ MITMAGICK ]  Target URL: [ ]  Scope: [ ]  [ Scan Results ]
+- Toolbar reads: `[ Scan Results ]
   [ Scan Settings ▾ ]  Auth Scan ▭●  [ SCAN TARGET ] [ STOP ]  …  ⚙ Settings`,
   with **Collaborator** on the bottom toolbar.
 
@@ -104,10 +104,10 @@ applied automatically (OWASP ZAP-style).
 
 | Burp Scanner | MitMagick | Path / labels |
 |--------------|-----------|---------------|
-| Crawl / audit a target | **SCAN TARGET** | Enter **Target URL**, pick mode in **Scan Settings ▾**, click **SCAN TARGET**. |
+| Crawl / audit a target | **SCAN TARGET** | Set the target in **Scan Settings ▾ ▸ Set target ▸ Set target URL**, pick mode in **Scan Settings ▾**, click **SCAN TARGET**. |
 | Scan configuration | **Scan Settings ▾** | Two always-active grouped choices — **Intensity** (Stealth / Normal / Aggressive) and **Type** (**Browser** crawl / **Fuzzing** path+subdomain brute-force / **Tech** fingerprint) — plus **Manage fuzzer-scan…**, **Manage browser-scan…**, **Manage tech-scan**. |
 | Active vs passive | **Intensity + Type** | There is no single active/passive switch. Passive-ish = **Stealth** + **Tech**; active discovery = **Fuzzing** / **Aggressive**. The **Tech** scan only fingerprints, never exploits. |
-| Scope | **Scope field** | Toolbar **Scope** (next to Target URL): `*` wildcard, comma/newline = OR. Out-of-scope requests are never sent by crawler or proxy. |
+| Scope | **Set scope** | **Scan Settings ▾ ▸ Set target ▸ Set scope**: `*` wildcard, comma/newline = OR. Out-of-scope requests are never sent by crawler or proxy. |
 | Issues view | **Scan Results** + Wizard | **Scan Results** (toolbar) → tabs **Browser / Fuzzing / Tech** per **Domain ▾**. MitMagick does **not** emit Burp-style vuln "issues"; findings come from the **Wizard** (Analyze Node/History/Tech, Test Scheduler). |
 | Live crawl map | **Site Structure** | Nodes stream into the tree during a scan. |
 
@@ -120,7 +120,7 @@ applied automatically (OWASP ZAP-style).
 | Site map tree | **Site Structure** | Left panel. Nested parent→child; icons **page / api / file / script / redirect / shell**. |
 | Pick host | **Domain ▾** | Top-left dropdown (one host at a time). |
 | Site-map filter | **Options ▾ ▸ Filter** | **Filter ▸ By type** (page/file/redirect/script/endpoint/shell) and **Filter ▸ By status code** (1xx/2xx/3xx/404/other 4xx/5xx/no response). Plus **Show duplicates**, **Expand all / Collapse all** (View). |
-| Scope from site map | **Scope field** | (see Scanner). |
+| Scope from site map | **Set scope** | (see Scanner). |
 | Request/response for a node | **Node Inspector** | Select a node: URL, title, status, content-type, GET/POST params, request & response headers/bodies, and the requests it made. Tabs **Overview / Request / Response**. `status` is honest: real code, `ERROR — …`, or `NOT SENT — unsafe method`. |
 | Passive scanner (Burp passive scan / ZAP passive rules) | **Possible Attack Surface** | **Present.** Node Inspector ▸ Overview: every lead one request/response pair shows, mapped to OWASP WSTG tests (all observable ones covered), CWE and source (ZAP passive rules, HUNT, Gf-Patterns, gitleaks, retire.js, PortSwigger). Never sends anything. See `docs/attack-surface-research.md`. |
 | Engagement tools (search, find refs, discover content) | **mostly absent** | No "find references" / "discover content" engagement suite. Content discovery = the **Fuzzing** scan type or a URL-path **§FUZZ§** in the Fuzzer. Search = the **Search** box under the tree (◀ / ▶ step matches). |

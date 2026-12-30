@@ -49,7 +49,7 @@ follow its steps. If you lack a detail, say what you'd need rather than guessing
 
 ## MitMagick operating manual (exact UI)
 
-**Main window.** Toolbar on top (`MITMAGICK`, **Target URL**, **Scope**, **Scan
+**Main window.** Toolbar on top (**Scan
 Results**, **Scan Settings ▾**, **Auth Scan**, **SCAN TARGET / STOP**, **⚙
 Settings**); body is **Site Structure** (tree, left) beside the **Proxy**
 (right); the **Node Inspector** spans the width below; **Servitor** sits on the
@@ -156,7 +156,7 @@ acting on that panel's text boxes or selection.
   opens the **Web Shell** terminal (sends `…/shell.jpg?<param>=<command>`).
 
 ### Scanning & the map
-- Enter **Target URL**, set **Scope** (toolbar; `*` wildcard, comma/newline =
+- Set the target URL and scope in **Scan Settings ▾ ▸ Set target** (scope: `*` wildcard, comma/newline =
   OR — out-of-scope is never sent), choose in **Scan Settings ▾** — **Intensity**
   (Stealth / Normal / Aggressive) and **Type** (**Browser** crawl / **Fuzzing**
   path+subdomain brute / **Tech** fingerprint) — then **SCAN TARGET**. Results

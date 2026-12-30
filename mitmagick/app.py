@@ -361,7 +361,7 @@ class app:
             self.root.bind_all('<Return>', self._on_data_entry, add='+')
         except Exception:
             pass
-        self._status('Ready. Enter a target URL and click SCAN.')
+        self._status('Ready. Set a target URL in Scan Settings and click SCAN TARGET.')
 
     def _wizard_react(self, kind='magic'):
         """Route a MitMagick action to the open Wizard popup (no-op if closed)."""
@@ -420,8 +420,25 @@ class app:
             pass
         messagebox.showwarning(title, message, parent=self.root)
 
+    def _set_target_url(self):
+        """Scan Settings ▸ Set target ▸ Set target URL."""
+        url = ask_text('Set target URL', 'Target URL:',
+                       initial=self.target_var.get(), parent=self.root)
+        if url is not None:
+            self.target_var.set(url.strip())
+            self._status(f'Target URL: {url.strip() or "(none)"}')
+
+    def _set_scope(self):
+        """Scan Settings ▸ Set target ▸ Set scope: '*' is a wildcard, commas
+        separate OR'd patterns, empty = no restriction."""
+        scope = ask_text('Set scope', 'Scope:', initial=self.scope_var.get(),
+                         parent=self.root)
+        if scope is not None:
+            self.scope_var.set(scope.strip())
+            self._apply_scope()
+
     def _apply_scope(self):
-        """Scope field committed: apply it live to the proxy (and it's read by the
+        """Scope set: apply it live to the proxy (and it's read by the
         next scan). Out-of-scope requests are never sent. An open History popup
         filters on this same scope, so refresh it too."""
         self.proxy.set_scope(self.scope_var.get())
@@ -1782,8 +1799,9 @@ class app:
         """One Scan Results tab's text for `host` (see ScanResultsDialog)."""
         if not host:                    # nothing scanned yet (or no target set)
             name = dict(SCAN_RESULT_TABS).get(kind, kind)
-            return ('No results yet.\n\nEnter a Target URL, choose Scan '
-                    f'Settings ▸ Type ▸ {name}, then click SCAN TARGET.')
+            return ('No results yet.\n\nSet a target URL (Scan Settings ▸ Set '
+                    f'target), choose Scan Settings ▸ Type ▸ {name}, then '
+                    'click SCAN TARGET.')
         run = self.scan_runs.get((kind, host))
         if kind == 'tech':
             return tech_result_text(host, self._tech_fp_for(host), run)
@@ -2341,7 +2359,9 @@ class app:
         off the tech scan)."""
         target = self.target_var.get().strip()
         if not target:
-            messagebox.showwarning('No Target', 'Enter a target URL.')
+            messagebox.showwarning(
+                'No Target', 'Set a target URL first '
+                '(Scan Settings ▸ Set target).')
             return
         # The scanner and the proxy intercept can't run together. If HTTP or WS
         # intercept is on, block the scan (turn intercept off first).
