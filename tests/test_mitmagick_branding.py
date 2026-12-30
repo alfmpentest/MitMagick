@@ -4,8 +4,8 @@ Pinned here:
 - App icon = mitmagick-icons/mitmagick-ico.png (its own image, a valid PNG);
   `_icon_file()` points at it (the window icon uses `_app_icon_photo`).
 - Toolbar: the Merlin status-bar button is gone and there is no banner/logo;
-  the input row is just two equal halves — 'Target URL:' + entry on the left,
-  'Scope:' + entry on the right (the Wizard opens from the AI-Helper row in the
+  it is one action row with no text fields — the target URL and the scope are
+  set in popups from Scan Settings ▸ Set target (the Wizard opens from the AI-Helper row in the
   Guidance section of every Options ▾ menu).
 - Window title, About, report defaults, Web Shell banner and the CA messages
   say 'MitMagick'; nothing rendered at runtime carries the old name.
@@ -19,6 +19,7 @@ import re
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from _bootstrap import mitmagick as R
 from _tk import tk, root as _tk_root, settle
@@ -97,25 +98,56 @@ class BannerTest(unittest.TestCase):
                 self.assertNotEqual(str(w.cget('text')).strip(), 'MITMAGICK')
                 self.assertFalse(w.cget('image'), 'toolbar label has an image')
 
-    def test_input_row_is_url_half_and_scope_half(self):
-        rows = self.gui.toolbar.pack_slaves()
-        self.assertEqual(len(rows), 2, 'expected input + action rows')
-        top = rows[0]
-        halves = sorted(top.grid_slaves(),
-                        key=lambda w: int(w.grid_info()['column']))
-        self.assertEqual(len(halves), 2)
-        left, right = halves
-        self.assertIs(self.app.target_ent.master, left)
-        self.assertIs(self.app.scope_ent.master, right)
-        texts = lambda h: [w.cget('text') for w in h.winfo_children()
-                           if isinstance(w, tk.Label)]
-        self.assertEqual(texts(left), ['Target URL:'])
-        self.assertEqual(texts(right), ['Scope:'])
-        # Equal halves (±2px rounding), together spanning the row.
-        self.assertLessEqual(abs(left.winfo_width() - right.winfo_width()), 2)
-        self.assertGreater(left.winfo_width(), top.winfo_width() * 0.45)
-        self.assertGreater(self.app.target_ent.winfo_width(), 200)
-        self.assertGreater(self.app.scope_ent.winfo_width(), 200)
+    def test_toolbar_is_one_row_without_fields(self):
+        self.assertEqual(len(self.gui.toolbar.pack_slaves()), 1)
+        self.assertFalse([w for w in self._all_widgets()
+                          if isinstance(w, tk.Entry)])
+        texts = [str(w.cget('text')) for w in self._all_widgets()
+                 if isinstance(w, tk.Label)]
+        self.assertNotIn('Target URL:', texts)
+        self.assertNotIn('Scope:', texts)
+
+    def test_set_target_section(self):
+        items = self.gui._scan_settings_btn._sm_items()
+        labels = [t for t, _c in items]
+        i = labels.index(R.divider('Set target'))
+        self.assertEqual(labels[i + 1:i + 3], ['Set target URL', 'Set scope'])
+        dict(items)['Set target URL']()
+        dict(items)['Set scope']()
+        self.assertEqual(self.app.calls[-2:], ['_set_target_url', '_set_scope'])
+
+    def test_set_target_popups(self):
+        A, seen, status = _G['app'], [], []
+        answer = [None]
+        a = types.SimpleNamespace(
+            root=self.top, target_var=self.app.target_var,
+            scope_var=self.app.scope_var, _status=status.append,
+            _wizard_react=lambda *_a: None,
+            proxy=types.SimpleNamespace(set_scope=lambda s: seen.append(s)))
+        a._apply_scope = lambda: A._apply_scope(a)
+
+        def fake(_title, label, initial='', parent=None):
+            asked.append((label, initial))
+            return answer[0]
+        asked = []
+        with mock.patch.object(R, 'ask_text', fake):
+            a.target_var.set('https://old.example')
+            A._set_target_url(a)                        # cancelled
+            A._set_scope(a)
+            self.assertEqual(a.target_var.get(), 'https://old.example')
+            self.assertEqual((seen, status), ([], []))
+            answer[0] = ' https://new.example '
+            A._set_target_url(a)
+            answer[0] = '*.new.example/*'
+            A._set_scope(a)
+            answer[0] = ''                              # emptied: no limit
+            A._set_scope(a)
+        self.assertEqual(asked[0], ('Target URL:', 'https://old.example'))
+        self.assertEqual(asked[1], ('Scope:', ''))
+        self.assertEqual(asked[4], ('Scope:', '*.new.example/*'))
+        self.assertEqual(a.target_var.get(), 'https://new.example')
+        self.assertEqual(seen, ['*.new.example/*', ''])
+        self.assertIn('Target URL: https://new.example', status)
 
     def test_merlin_button_gone(self):
         self.assertNotIn('merlin_btn', vars(self.app))

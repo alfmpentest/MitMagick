@@ -69,7 +69,7 @@ class GraphPanel(tk.Frame):
         # lookups while a forest is shown; `self.nodes` stays the ACTIVE host.
         self._visible_hosts: set[str] = set()
         self._rnodes: dict[str, SiteNode] = {}
-        # Scope is owned by the toolbar; the panel only exposes it for the app /
+        # Scope is owned by the main window; the panel only exposes it for the app /
         # scanner via scope_text()/set_scope().
         self._scope_var = scope_var if scope_var is not None else tk.StringVar(value='')
         self._scanning = False
@@ -1277,13 +1277,13 @@ class GraphPanel(tk.Frame):
             self._ensure_graph(self._host_of('https://' + host
                                              if '://' not in host else host))
 
-    # ── scope (owned by the toolbar) ──────────────────────────────────
+    # ── scope (Scan Settings ▸ Set scope) ─────────────────────────────
     def scope_text(self) -> str:
         """Current scope text (used by the app to constrain crawl + proxy)."""
         return self._scope_var.get().strip()
 
     def set_scope(self, text: str):
-        """Set the scope field text."""
+        """Set the scope text."""
         self._scope_var.set(text or '')
 
     # ── search (Options ▾ ▸ Search) ───────────────────────────────────
@@ -1724,7 +1724,7 @@ class InfoPanel(tk.Frame):
 
     def align_fields_to(self, widget):
         """Move the Overview fields down by `widget`'s distance from the top
-        border of its window (the main window's Scope field), and keep following
+        border of its window (the main window's toolbar row), and keep following
         it as styles/fonts change; the attack-surface list loses the same height."""
         def update(_e=None):
             try:

@@ -191,7 +191,10 @@ class Popup(unittest.TestCase):
         self.assertEqual(win.status.state, '')
 
     def test_options_menu_has_a_view_section(self):
-        rows = [t for t, _c in self.win._opt_btn._sm_items()]
+        # The default settings, not the ones saved on this machine.
+        with mock.patch.object(R, 'load_settings',
+                               lambda: dict(R.DEFAULT_SETTINGS)):
+            rows = [t for t, _c in self.win._opt_btn._sm_items()]
         for want in ('Reset view', '☑ Show media', '☑ Decompress bodies',
                      '☑ Pretty-print bodies'):
             self.assertIn(want, rows)

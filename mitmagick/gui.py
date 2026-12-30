@@ -113,8 +113,8 @@ class gui:
     is therefore editing a data row, not code. Widget/variable handles are stored
     back onto the app object so the app's logic keeps addressing them by name.
 
-    It also builds the top toolbar (a responsive input row split 50/50 between
-    Target URL and Scope, over an action row) and the status bar."""
+    It also builds the top toolbar (one action row; the target URL and scope are
+    set in Scan Settings ▾ ▸ Set target) and the status bar."""
 
     def __init__(self, app):
         """Hold references to the owning app and its root window."""
@@ -218,68 +218,22 @@ class gui:
 
     # ── toolbar matrix + build ────────────────────────────────────────
     def build_toolbar(self):
-        """Top toolbar in two rows. The input row stretches to fill the window:
-        Target URL (label + entry) takes the left half, Scope the right half. The action row holds
-        Tech Scan, the Modes selector, Scan/Stop, progress, status, Report and
-        Settings. Per-host credentials are entered on demand during an Auth scan
-        (toggled in Manage browser-scan / fuzzer-scan; no global user/pass
-        fields)."""
+        """Top toolbar, one action row: Scan Results, Scan Settings, Scan/Stop,
+        progress, status and Settings. The target URL and the scope have no field
+        here: Scan Settings ▸ Set target opens a popup for each. Per-host
+        credentials are entered on demand during an Auth scan (toggled in Manage
+        browser-scan / fuzzer-scan)."""
         app = self.app
         self.toolbar = tk.Frame(self.root, bg=C['bg'])
         self.toolbar.pack(fill='x')
 
-        def mkvar(name, value=''):
-            """Create a StringVar, store it on the app as `name`, and return it."""
-            v = tk.StringVar(value=value)
-            setattr(app, name, v)
-            return v
+        # Set from Scan Settings ▸ Set target (App._set_target_url / _set_scope)
+        # and read by the scans, the proxy and the panels.
+        app.target_var = tk.StringVar(value='')
+        app.scope_var = tk.StringVar(value='')
 
-        # ── Row 1: inputs (URL | Scope) ──
-        top = tk.Frame(self.toolbar, bg=C['bg'])
-        top.pack(fill='x', padx=4, pady=(3, 1))
-
-        # Input row: two equal halves — 'Target URL:' + entry on the left,
-        # 'Scope:' + entry on the right. Each half is its own frame; both
-        # columns share a uniform group, so they always split the row 50/50.
-        halves = []
-        for col in (0, 1):
-            half = tk.Frame(top, bg=C['bg'])
-            half.grid(row=0, column=col, sticky='ew', padx=2, pady=1)
-            half.grid_columnconfigure(1, weight=1)
-            top.grid_columnconfigure(col, weight=1, uniform='input_half')
-            halves.append(half)
-
-        def lbl(parent, text):
-            """Build a bold toolbar label."""
-            return tk.Label(parent, text=text, bg=C['bg'], font=C['font_b'])
-
-        app.target_ent = Entry95(halves[0], textvariable=mkvar('target_var'),
-                                 width=18)
-        app.target_ent.bind('<Return>', lambda e: app._scan_start())
-        attach_tooltip(app.target_ent,
-                       'The URL to scan (e.g. https://example.com). Press Enter '
-                       'to start the scan.')
-        # Scope (glob/regex) sits to the right of the URL: it constrains the crawl
-        # AND the proxy — out-of-scope requests are never sent. '*' is a wildcard;
-        # comma/newline separates OR'd patterns. Empty = no restriction. Committing
-        # (Enter) re-applies it to a running proxy.
-        app.scope_ent = Entry95(halves[1], textvariable=mkvar('scope_var'),
-                                width=18)
-        app.scope_ent.bind('<Return>', lambda e: app._apply_scope())
-        attach_tooltip(app.scope_ent,
-                       "Limit the crawl and proxy to matching URLs. '*' is a "
-                       'wildcard; separate patterns with commas. Blank = no limit.')
-        # Per-host auth is handled by the Auth-scan popup (toggled in Manage
-        # browser-/fuzzer-scan). The crawl is unbounded (no max-pages cap);
-        # concurrency is set in Scan Settings ▸ Manage browser-scan.
-        for half, text, ent in ((halves[0], 'Target URL:', app.target_ent),
-                                (halves[1], 'Scope:', app.scope_ent)):
-            lbl(half, text).grid(row=0, column=0, sticky='w', padx=(0, 4))
-            ent.grid(row=0, column=1, sticky='ew')
-
-        # ── Row 2: actions ──
         bot = tk.Frame(self.toolbar, bg=C['bg'])
-        bot.pack(fill='x', padx=4, pady=(1, 3))
+        bot.pack(fill='x', padx=4, pady=(4, 3))
         # Scan Results sits in a pixel-sized holder: _align_tech_scan() widens it
         # until the Scan Settings dropdown's right border lines up with the Site
         # Structure panel's right border.
@@ -320,10 +274,9 @@ class gui:
 
     def _build_modes_menu(self, parent):
         """The Scan Settings dropdown (static-label scroll_menu — same look as the others):
-        two grouped choices that are always both active — the scan INTENSITY
-        (Stealth / Normal / Aggressive) and the scan TYPE (Browser / Fuzzing). The
-        active choice in each group is marked ●; the menu reopens after a pick so
-        you can set the other group too."""
+        the scan TYPE (Browser / Fuzzing / Tech, the active one marked ●; the menu
+        reopens after a pick), Set target (popups for the target URL and the
+        scope) and Manage (each scan type's settings)."""
         app = self.app
         # scan_mode_var stays on DEFAULT_SCAN_MODE: the Intensity picker was removed
         # (pacing is the per-scan Delay, Tech breadth is Passive/Active), but the
@@ -344,6 +297,9 @@ class gui:
                               ('tech', 'Tech')),
                              lambda v: app.scan_type_var.get() == v, pick_type,
                              on='●', off='○')
+            out += [(divider('Set target'), None),
+                    ('Set target URL', app._set_target_url),
+                    ('Set scope', app._set_scope)]
             out.append((divider('Manage'), None))
             out += [('Manage tech-scan…', app._open_manage_tech_scan),
                     ('Manage fuzzer-scan…', app._open_manage_fuzzer_scan),
@@ -450,9 +406,9 @@ class gui:
         # Site Structure | Proxy split (expand=True) gives up the extra ~34px.
         app.info_panel.configure(height=334)
         app.info_panel.pack_propagate(False)
-        # The Overview fields sit as far below the tab strip as the Scope field
+        # The Overview fields sit as far below the tab strip as the toolbar row
         # sits below the window's top border (Links gives up that height).
-        app.info_panel.align_fields_to(app.scope_ent)
+        app.info_panel.align_fields_to(self._scan_settings_btn)
 
         # Top: fixed Site Structure | Proxy split. Site Structure is pinned to a
         # left column just wide enough to hold its dropdown row with symmetric

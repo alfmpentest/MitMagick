@@ -295,7 +295,10 @@ class DialogMirrorsDeobfuscator(unittest.TestCase):
         dlg = self._open()
         try:
             self._pump(dlg)
-            rows = [t for t, _c in dlg._opt_btn._sm_items()]
+            # The default settings, not the ones saved on this machine.
+            with mock.patch.object(R, 'load_settings',
+                                   lambda: dict(R.DEFAULT_SETTINGS)):
+                rows = [t for t, _c in dlg._opt_btn._sm_items()]
             for want in ('Reset view', '☑ Show media', '☑ Decompress bodies',
                          '☑ Pretty-print bodies'):
                 self.assertIn(want, rows)
