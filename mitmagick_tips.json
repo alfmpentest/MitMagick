@@ -9946,6 +9946,39 @@
          "n": 5,
          "d": 0,
          "box": 0
+        },
+        {
+         "k": "p",
+         "s": "**DOMer solution**",
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Open DOMer on the exercise — from a captured request, right-click ▸ **Send to DOMer**, or open **DOMer** from the Tools section of any **Options ▾** menu. Choose **Options ▾ ▸ Type ▸ Source → sink (canary)**, and set its **Target URL** (**Options ▾ ▸ Manage**) to the vulnerable page.",
+         "n": 1,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "In **Options ▾ ▸ Manage ▸ Source → sink (canary)**, tick **Query string**.",
+         "n": 2,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Click **Trace sources → sinks**. DOMer injects a unique canary into each ticked source and lists every DOM-XSS sink it reaches in the **Flows (source → sink)** table — here, `Query string → document.write`. Selecting the flow shows the value and its JavaScript stack trace.",
+         "n": 3,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "The flow’s value shows your canary inside a `<select>`; add a `storeId` parameter that breaks out of it — `storeId=\"></select><img src=1 onerror=alert(1)>` — to solve it.",
+         "n": 4,
+         "d": 0,
+         "box": 0
         }
        ]
       },
@@ -9977,6 +10010,39 @@
          "n": 3,
          "d": 0,
          "box": 0
+        },
+        {
+         "k": "p",
+         "s": "**DOMer solution**",
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Open DOMer on the exercise — from a captured request, right-click ▸ **Send to DOMer**, or open **DOMer** from the Tools section of any **Options ▾** menu. Choose **Options ▾ ▸ Type ▸ Source → sink (canary)**, and set its **Target URL** (**Options ▾ ▸ Manage**) to the vulnerable page.",
+         "n": 1,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "In **Options ▾ ▸ Manage ▸ Source → sink (canary)**, tick **Query string**.",
+         "n": 2,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Click **Trace sources → sinks**. DOMer injects a unique canary into each ticked source and lists every DOM-XSS sink it reaches in the **Flows (source → sink)** table — here, `Query string → document.write`. Selecting the flow shows the value and its JavaScript stack trace.",
+         "n": 3,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "That confirms the sink lands inside an `img src` attribute; break out of it — `\"><svg onload=alert(1)>` — to solve it.",
+         "n": 4,
+         "d": 0,
+         "box": 0
         }
        ]
       },
@@ -10005,6 +10071,39 @@
         {
          "k": "p",
          "s": "The value of the `src` attribute is invalid and throws an error. This triggers the `onerror` event handler, which then calls the `alert()` function. As a result, the payload is executed whenever the user's browser attempts to load the page containing your malicious post.",
+         "box": 0
+        },
+        {
+         "k": "p",
+         "s": "**DOMer solution**",
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Open DOMer on the exercise — from a captured request, right-click ▸ **Send to DOMer**, or open **DOMer** from the Tools section of any **Options ▾** menu. Choose **Options ▾ ▸ Type ▸ Source → sink (canary)**, and set its **Target URL** (**Options ▾ ▸ Manage**) to the vulnerable page.",
+         "n": 1,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "In **Options ▾ ▸ Manage ▸ Source → sink (canary)**, tick **Query string**.",
+         "n": 2,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Click **Trace sources → sinks**. DOMer injects a unique canary into each ticked source and lists every DOM-XSS sink it reaches in the **Flows (source → sink)** table — here, `Query string → innerHTML`. Selecting the flow shows the value and its JavaScript stack trace.",
+         "n": 3,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "That confirms the sink; search for a payload that fires on an invalid image — `<img src=1 onerror=alert(1)>` — to solve it.",
+         "n": 4,
+         "d": 0,
          "box": 0
         }
        ]
@@ -10035,6 +10134,39 @@
          "k": "li",
          "s": "Change `returnPath` to: `javascript:alert(document.cookie)` Hit enter and click \"back\".",
          "n": 3,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "p",
+         "s": "**DOMer solution**",
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Open DOMer on the exercise — from a captured request, right-click ▸ **Send to DOMer**, or open **DOMer** from the Tools section of any **Options ▾** menu. Choose **Options ▾ ▸ Type ▸ Source → sink (canary)**, and set its **Target URL** (**Options ▾ ▸ Manage**) to the vulnerable page.",
+         "n": 1,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "In **Options ▾ ▸ Manage ▸ Source → sink (canary)**, tick **Query string**.",
+         "n": 2,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Click **Trace sources → sinks**. DOMer injects a unique canary into each ticked source and lists every DOM-XSS sink it reaches in the **Flows (source → sink)** table — here, `Query string → a[href]` (the `returnPath` parameter lands in an anchor `href`). Selecting the flow shows the value and its JavaScript stack trace.",
+         "n": 3,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Set `returnPath` to `javascript:alert(document.cookie)` and follow the link to solve it.",
+         "n": 4,
          "d": 0,
          "box": 0
         }
@@ -10085,6 +10217,39 @@
          "k": "li",
          "s": "Go back to the exploit server and click **Deliver to victim** to solve the exercise.",
          "n": 5,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "p",
+         "s": "**DOMer solution**",
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Open DOMer on the exercise — from a captured request, right-click ▸ **Send to DOMer**, or open **DOMer** from the Tools section of any **Options ▾** menu. Choose **Options ▾ ▸ Type ▸ Source → sink (canary)**, and set its **Target URL** (**Options ▾ ▸ Manage**) to the vulnerable page.",
+         "n": 1,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "In **Options ▾ ▸ Manage ▸ Source → sink (canary)**, tick **Hash fragment**, and tick **Auto-click / auto-fire after load**.",
+         "n": 2,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Click **Trace sources → sinks**. DOMer injects a unique canary into each ticked source and lists every DOM-XSS sink it reaches in the **Flows (source → sink)** table — here, `Hash fragment →` the jQuery selector sink. Selecting the flow shows the value and its JavaScript stack trace.",
+         "n": 3,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "The sink fires on a `hashchange`, so deliver it from a page you host: `<iframe src=\"https://YOUR-TARGET.example/#\" onload=\"this.src+='<img src=x onerror=print()>'\"></iframe>`. MitMagick has no built-in exploit server, so host the delivery page yourself; the manual walk-through above gives the exact markup.",
+         "n": 4,
          "d": 0,
          "box": 0
         }
@@ -10166,6 +10331,39 @@
           ]
          ],
          "box": 0
+        },
+        {
+         "k": "p",
+         "s": "**DOMer solution**",
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Open DOMer on the exercise — from a captured request, right-click ▸ **Send to DOMer**, or open **DOMer** from the Tools section of any **Options ▾** menu. Choose **Options ▾ ▸ Type ▸ Source → sink (canary)**, and set its **Target URL** (**Options ▾ ▸ Manage**) to the vulnerable page.",
+         "n": 1,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "In **Options ▾ ▸ Manage ▸ Source → sink (canary)**, tick **Query string**.",
+         "n": 2,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Click **Trace sources → sinks**. DOMer injects a unique canary into each ticked source and lists every DOM-XSS sink it reaches in the **Flows (source → sink)** table — here, `Query string → eval` (the search term is reflected in a JSON response and passed to `eval()`). Selecting the flow shows the value and its JavaScript stack trace.",
+         "n": 3,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Backslashes aren’t escaped, so break out of the JSON string and the `eval` with `\\\"-alert(1)}//` to solve it.",
+         "n": 4,
+         "d": 0,
+         "box": 0
         }
        ]
       },
@@ -10195,6 +10393,16 @@
         {
          "k": "p",
          "s": "In an attempt to prevent XSS, the website uses the JavaScript `replace()` function to encode angle brackets. However, when the first argument is a string, the function only replaces the first occurrence. We exploit this vulnerability by simply including an extra set of angle brackets at the beginning of the comment. These angle brackets will be encoded, but any subsequent angle brackets will be unaffected, enabling us to effectively bypass the filter and inject HTML.",
+         "box": 0
+        },
+        {
+         "k": "p",
+         "s": "**DOMer solution**",
+         "box": 0
+        },
+        {
+         "k": "p",
+         "s": "The source here is a stored comment, so DOMer’s canary can’t inject it automatically. Post a harmless test string as a comment, then open the **Augmented DOM** type, put that string in **Highlight canary** and click **Snapshot DOM**: DOMer expands shadow roots and highlights where the comment lands — the `innerHTML` sink. Confirm the sink, then post the `<><img src=1 onerror=alert(1)>` vector to solve it.",
          "box": 0
         }
        ]
@@ -10620,6 +10828,61 @@
          "k": "p",
          "s": "As the second argument specifies that any `targetOrigin` is allowed for the web message, and the event handler does not contain any form of origin check, the payload is set as the `src` of the `ACMEplayer.element` `iframe`. The `print()` function is called when the victim loads the page in their browser.",
          "box": 0
+        },
+        {
+         "k": "p",
+         "s": "**DOMer solution**",
+         "box": 0
+        },
+        {
+         "k": "p",
+         "s": "This step uses a server you host yourself to serve the final exploit; DOMer confirms the sink first.",
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Open DOMer on the exercise — from a captured request, right-click ▸ **Send to DOMer**, or open **DOMer** from the Tools section of any **Options ▾** menu. Choose **Options ▾ ▸ Type ▸ postMessage**, and set **Options ▾ ▸ Manage ▸ postMessage ▸ Target URL** to the exercise’s home page.",
+         "n": 1,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Click **Monitor messages**. DOMer loads the page and lists the web messages the handler receives in **Messages received**, with their origin — confirming the listener and that the handler parses the message with `JSON.parse()` and checks no origin.",
+         "n": 2,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "In **Send message (data)**, enter the payload and click **Send**. DOMer posts it to the page and flags any sink that echoes it in the **Log** (a `§MARK§` in the data is swapped for a unique marker):",
+         "n": 3,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "code",
+         "seg": [
+          [
+           "{\"type\":\"load-channel\",\"url\":\"javascript:print()//\"}",
+           ""
+          ]
+         ],
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "DOMer reports the payload reaching the iframe `src` sink, confirming the handler is exploitable.",
+         "n": 4,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Deliver it from an iframe that posts the JSON message (with the `url` property carrying the `javascript:` payload) to the target. MitMagick has no built-in exploit server, so host the delivery page yourself; the manual walk-through above gives the exact markup.",
+         "n": 5,
+         "d": 0,
+         "box": 0
         }
        ]
       },
@@ -10666,6 +10929,61 @@
          "k": "p",
          "s": "When the `iframe` loads, the `postMessage()` method sends the JavaScript payload to the main page. The event listener spots the `\"http:\"` string and proceeds to send the payload to the `location.href` sink, where the `print()` function is called.",
          "box": 0
+        },
+        {
+         "k": "p",
+         "s": "**DOMer solution**",
+         "box": 0
+        },
+        {
+         "k": "p",
+         "s": "This step uses a server you host yourself to serve the final exploit; DOMer confirms the sink first.",
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Open DOMer on the exercise — from a captured request, right-click ▸ **Send to DOMer**, or open **DOMer** from the Tools section of any **Options ▾** menu. Choose **Options ▾ ▸ Type ▸ postMessage**, and set **Options ▾ ▸ Manage ▸ postMessage ▸ Target URL** to the exercise’s home page.",
+         "n": 1,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Click **Monitor messages**. DOMer loads the page and lists the web messages the handler receives in **Messages received**, with their origin — confirming the listener and that the `indexOf()` check only looks for `\"http:\"` anywhere in the message.",
+         "n": 2,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "In **Send message (data)**, enter the payload and click **Send**. DOMer posts it to the page and flags any sink that echoes it in the **Log** (a `§MARK§` in the data is swapped for a unique marker):",
+         "n": 3,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "code",
+         "seg": [
+          [
+           "javascript:print()//http:",
+           ""
+          ]
+         ],
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "DOMer reports the payload reaching the `location.href` sink, confirming the handler is exploitable.",
+         "n": 4,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Deliver it from an iframe that posts `javascript:print()//http:` to the target with any `targetOrigin`. MitMagick has no built-in exploit server, so host the delivery page yourself; the manual walk-through above gives the exact markup.",
+         "n": 5,
+         "d": 0,
+         "box": 0
         }
        ]
       },
@@ -10707,6 +11025,61 @@
          "k": "p",
          "s": "When the `iframe` loads, the `postMessage()` method sends a web message to the home page. The event listener, which is intended to serve ads, takes the content of the web message and inserts it into the `div` with the ID `ads`. However, in this case it inserts our `img` tag, which contains an invalid `src` attribute. This throws an error, which causes the `onerror` event handler to execute our payload.",
          "box": 0
+        },
+        {
+         "k": "p",
+         "s": "**DOMer solution**",
+         "box": 0
+        },
+        {
+         "k": "p",
+         "s": "This step uses a server you host yourself to serve the final exploit; DOMer confirms the sink first.",
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Open DOMer on the exercise — from a captured request, right-click ▸ **Send to DOMer**, or open **DOMer** from the Tools section of any **Options ▾** menu. Choose **Options ▾ ▸ Type ▸ postMessage**, and set **Options ▾ ▸ Manage ▸ postMessage ▸ Target URL** to the exercise’s home page.",
+         "n": 1,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Click **Monitor messages**. DOMer loads the page and lists the web messages the handler receives in **Messages received**, with their origin — confirming the listener and that any origin is accepted (no `event.origin` check).",
+         "n": 2,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "In **Send message (data)**, enter the payload and click **Send**. DOMer posts it to the page and flags any sink that echoes it in the **Log** (a `§MARK§` in the data is swapped for a unique marker):",
+         "n": 3,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "code",
+         "seg": [
+          [
+           "<img src=1 onerror=print()>",
+           ""
+          ]
+         ],
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "DOMer reports the payload reaching the `innerHTML` sink, confirming the handler is exploitable.",
+         "n": 4,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Deliver it to the victim from a page that frames the target and posts the same payload: `<iframe src=\"https://YOUR-TARGET.example/\" onload=\"this.contentWindow.postMessage('<img src=1 onerror=print()>','*')\">`. MitMagick has no built-in exploit server, so host the delivery page yourself; the manual walk-through above gives the exact markup.",
+         "n": 5,
+         "d": 0,
+         "box": 0
         }
        ]
       },
@@ -10747,6 +11120,16 @@
         {
          "k": "p",
          "s": "The original source of the `iframe` matches the URL of one of the product pages, except there is a JavaScript payload added to the end. When the `iframe` loads for the first time, the browser temporarily opens the malicious URL, which is then saved as the value of the `lastViewedProduct` cookie. The `onload` event handler ensures that the victim is then immediately redirected to the home page, unaware that this manipulation ever took place. While the victim's browser has the poisoned cookie saved, loading the home page will cause the payload to execute.",
+         "box": 0
+        },
+        {
+         "k": "p",
+         "s": "**DOMer solution**",
+         "box": 0
+        },
+        {
+         "k": "p",
+         "s": "DOMer’s **Source → sink (canary)** type has a **Cookie** source: tick it in **Options ▾ ▸ Manage**, set the **Target URL** to a product page and click **Trace sources → sinks** to confirm the `lastViewedProduct` cookie flows into a DOM-XSS sink. Then deliver the attack to the victim with the iframe from the manual steps above. MitMagick has no built-in exploit server, so host the delivery page yourself; the manual walk-through above gives the exact markup.",
          "box": 0
         }
        ]
@@ -10792,6 +11175,16 @@
            ""
           ]
          ],
+         "box": 0
+        },
+        {
+         "k": "p",
+         "s": "**DOMer solution**",
+         "box": 0
+        },
+        {
+         "k": "p",
+         "s": "DOMer’s **Source → sink (canary)** type (Query string source) traces the `url` parameter into the `location` redirect sink: set the **Target URL** to the blog post page, click **Trace sources → sinks**, and the flow confirms the open redirect. Then build the exploit URL with your own server as the `url` value.",
          "box": 0
         }
        ]
@@ -17673,6 +18066,75 @@
          "n": 13,
          "d": 0,
          "box": 0
+        },
+        {
+         "k": "p",
+         "s": "**DOMer solution**",
+         "box": 0
+        },
+        {
+         "k": "p",
+         "s": "This lab’s source is the URL fragment, so DOMer finds it among the hash vectors; the solve is then delivered to the victim.",
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Open DOMer on the exercise — from a captured request, right-click ▸ **Send to DOMer**, or open **DOMer** from the Tools section of any **Options ▾** menu. Choose **Options ▾ ▸ Type ▸ Prototype pollution**.",
+         "n": 1,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "In **Options ▾ ▸ Manage ▸ Prototype pollution ▸ Target URL**, set the exercise’s home page as the target.",
+         "n": 2,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Click **Scan sources**. DOMer loads the page once per candidate vector and lists the ones that pollute `Object.prototype` in the **Pollution sources** table — here, two `hash fragment` vectors.",
+         "n": 3,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Select the `hash fragment __proto__[x]` row, then click **Scan for gadgets**. DOMer pollutes each known gadget to a unique marker and lists those that reach a sink in the **Gadgets → sinks** table — here, the `hitCallback` gadget reaching the `setTimeout` sink.",
+         "n": 4,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Select that finding. DOMer fills the **Exploit** box with a working proof-of-concept URL:",
+         "n": 5,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "code",
+         "seg": [
+          [
+           "https://YOUR-TARGET.example/#__proto__[hitCallback]=alert(1)",
+           ""
+          ]
+         ],
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Click **Open** to launch it through the proxy (or **Copy** and open it in the built-in browser yourself).",
+         "n": 6,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "That confirms the vector and the gadget. To solve the exercise you still deliver it to the victim — navigate them to `…/#__proto__[hitCallback]=alert(document.cookie)` from a page you host. MitMagick has no built-in exploit server, so host the delivery page yourself; the manual walk-through above gives the exact markup.",
+         "n": 7,
+         "d": 0,
+         "box": 0
         }
        ]
       },
@@ -17803,6 +18265,21 @@
          "n": 15,
          "d": 0,
          "box": 0
+        },
+        {
+         "k": "p",
+         "s": "**DOMer solution**",
+         "box": 0
+        },
+        {
+         "k": "p",
+         "s": "DOMer’s **Scan sources** (Prototype pollution type) tries only the standard `__proto__` and `constructor` vectors, so here it reports no source — the blocklist strips those keys. Craft the bypass key by hand (e.g. `__pro__proto__to__[foo]=bar`) until `Object.prototype` is polluted.",
+         "box": 0
+        },
+        {
+         "k": "p",
+         "s": "Once the source works, the gadget is the same `transport_url → script.src` DOMer knows: set **Options ▾ ▸ Manage ▸ Prototype pollution ▸ Target URL** to `…/?__pro__proto__to__[transport_url]=data:,alert(1);`, switch to the **Augmented DOM** type and click **Snapshot DOM** to confirm the injected `<script>` landed, then load the URL to fire `alert(1)`.",
+         "box": 0
         }
        ]
       },
@@ -17917,6 +18394,75 @@
          "k": "li",
          "s": "Observe that the `alert(1)` is called and the exercise is solved.",
          "n": 13,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "p",
+         "s": "**DOMer solution**",
+         "box": 0
+        },
+        {
+         "k": "p",
+         "s": "Here the `config` object already defines `transport_url`, but `Object.defineProperty()` leaves its `value` undefined — so the gadget DOMer finds is `value`, not `transport_url`.",
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Open DOMer on the exercise — from a captured request, right-click ▸ **Send to DOMer**, or open **DOMer** from the Tools section of any **Options ▾** menu. Choose **Options ▾ ▸ Type ▸ Prototype pollution**.",
+         "n": 1,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "In **Options ▾ ▸ Manage ▸ Prototype pollution ▸ Target URL**, set the exercise’s home page as the target.",
+         "n": 2,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Click **Scan sources**. DOMer loads the page once per candidate vector and lists the ones that pollute `Object.prototype` in the **Pollution sources** table — here, the `query string __proto__[x]` vector.",
+         "n": 3,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Select that source row, then click **Scan for gadgets**. DOMer pollutes each known gadget to a unique marker and lists those that reach a sink in the **Gadgets → sinks** table — here, the `value` gadget reaching the `script.src` sink.",
+         "n": 4,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Select that finding. DOMer fills the **Exploit** box with a working proof-of-concept URL:",
+         "n": 5,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "code",
+         "seg": [
+          [
+           "https://YOUR-TARGET.example/?__proto__[value]=data:,alert(1);",
+           ""
+          ]
+         ],
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Click **Open** to launch it through the proxy (or **Copy** and open it in the built-in browser yourself).",
+         "n": 6,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "The `alert(1)` fires and the exercise is solved.",
+         "n": 7,
          "d": 0,
          "box": 0
         }
@@ -18077,6 +18623,82 @@
          "n": 19,
          "d": 0,
          "box": 0
+        },
+        {
+         "k": "p",
+         "s": "**DOMer solution**",
+         "box": 0
+        },
+        {
+         "k": "p",
+         "s": "The bracket vector does nothing here; DOMer also tries the dotted form, which works.",
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Open DOMer on the exercise — from a captured request, right-click ▸ **Send to DOMer**, or open **DOMer** from the Tools section of any **Options ▾** menu. Choose **Options ▾ ▸ Type ▸ Prototype pollution**.",
+         "n": 1,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "In **Options ▾ ▸ Manage ▸ Prototype pollution ▸ Target URL**, set the exercise’s home page as the target.",
+         "n": 2,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Click **Scan sources**. DOMer loads the page once per candidate vector and lists the ones that pollute `Object.prototype` in the **Pollution sources** table — here, the `query string __proto__.x (dotted)` vector.",
+         "n": 3,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Select that dotted source row, then click **Scan for gadgets**. DOMer pollutes each known gadget to a unique marker and lists those that reach a sink in the **Gadgets → sinks** table — here, the `sequence` gadget reaching the `eval` sink.",
+         "n": 4,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Select that finding. DOMer fills the **Exploit** box with a working proof-of-concept URL:",
+         "n": 5,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "code",
+         "seg": [
+          [
+           "https://YOUR-TARGET.example/?__proto__.sequence=alert(1)",
+           ""
+          ]
+         ],
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Click **Open** to launch it through the proxy (or **Copy** and open it in the built-in browser yourself).",
+         "n": 6,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "This page appends a character after `sequence`, so a bare `alert(1)` throws a syntax error. Add a trailing `-` in the **Exploit** box before **Open** — `?__proto__.sequence=alert(1)-` — so the final expression stays valid.",
+         "n": 7,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "The `alert(1)` fires and the exercise is solved.",
+         "n": 8,
+         "d": 0,
+         "box": 0
         }
        ]
       },
@@ -18184,6 +18806,70 @@
          "k": "li",
          "s": "Observe that the `alert(1)` is called and the exercise is solved.",
          "n": 12,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "p",
+         "s": "**DOMer solution**",
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Open DOMer on the exercise — from a captured request, right-click ▸ **Send to DOMer**, or open **DOMer** from the Tools section of any **Options ▾** menu. Choose **Options ▾ ▸ Type ▸ Prototype pollution**.",
+         "n": 1,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "In **Options ▾ ▸ Manage ▸ Prototype pollution ▸ Target URL**, set the exercise’s home page as the target.",
+         "n": 2,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Click **Scan sources**. DOMer loads the page once per candidate vector and lists the ones that pollute `Object.prototype` in the **Pollution sources** table — here, the `query string __proto__[x]` vector.",
+         "n": 3,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Select that source row, then click **Scan for gadgets**. DOMer pollutes each known gadget to a unique marker and lists those that reach a sink in the **Gadgets → sinks** table — here, the `transport_url` gadget reaching the `script.src` sink.",
+         "n": 4,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Select that finding. DOMer fills the **Exploit** box with a working proof-of-concept URL:",
+         "n": 5,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "code",
+         "seg": [
+          [
+           "https://YOUR-TARGET.example/?__proto__[transport_url]=data:,alert(1);",
+           ""
+          ]
+         ],
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "Click **Open** to launch it through the proxy (or **Copy** and open it in the built-in browser yourself).",
+         "n": 6,
+         "d": 0,
+         "box": 0
+        },
+        {
+         "k": "li",
+         "s": "The `alert(1)` fires and the exercise is solved.",
+         "n": 7,
          "d": 0,
          "box": 0
         }
@@ -53813,7 +54499,7 @@
        "blocks": [
         {
          "k": "p",
-         "s": "As you can see, finding prototype pollution sources manually can be a fairly tedious process. Instead, we recommend using a browser DOM-testing extension. The extension is able to automatically test for prototype pollution sources as you browse, which can save you a considerable amount of time and effort.",
+         "s": "Finding prototype pollution sources manually is tedious. MitMagick’s **DOMer** automates it: open DOMer, choose **Options ▾ ▸ Type ▸ Prototype pollution**, set the **Target URL** in **Options ▾ ▸ Manage**, and click **Scan sources**. DOMer loads the page once per candidate vector — `__proto__[x]`, `constructor[prototype][x]` and the dotted forms in the query string and hash fragment, plus a cookie and a web-message vector — and lists the ones that pollute `Object.prototype` in the **Pollution sources** table, saving considerable time.",
          "box": 0
         }
        ]
@@ -53906,7 +54592,7 @@
        "blocks": [
         {
          "k": "p",
-         "s": "As you can see from the previous steps, manually identifying prototype pollution gadgets in the wild can be a laborious task. Given that websites often rely on a number of third-party libraries, this may involve reading through thousands of lines of minified or obfuscated code, which makes things even trickier. The extension can automatically scan for gadgets on your behalf and can even generate a DOM XSS proof-of-concept in some cases. This means you can find exploits on real-world sites in a matter of seconds rather than hours.",
+         "s": "Identifying gadgets by hand means reading thousands of lines of minified code. In MitMagick’s **DOMer**, once **Scan sources** has found a source, select it and click **Scan for gadgets**: DOMer pollutes each known gadget (`transport_url`, `hitCallback`, `value`, `sequence`, …) to a unique marker and lists those that reach a DOM-XSS sink in the **Gadgets → sinks** table. Selecting a `gadget → sink` finding fills the **Exploit** box with a working `alert(1)` proof-of-concept URL, which **Open** launches through the proxy — turning hours of review into seconds.",
          "box": 0
         }
        ]

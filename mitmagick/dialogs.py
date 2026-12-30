@@ -46,7 +46,7 @@ def _csrf_arg(enabled):
 # ─────────────────────────────────────────────
 # Settings dialog
 # ─────────────────────────────────────────────
-APP_VERSION = '1.3.3'   # shown in Settings ▸ About next to the name
+APP_VERSION = '1.3.4'   # shown in Settings ▸ About next to the name
 
 # Settings ▸ Change log: (version, one line per new feature / fix) for every
 # published version. Add the new version's lines here when publishing it; the
@@ -188,6 +188,14 @@ CHANGELOG = (
         "DOMer action buttons sit in the popup's bottom left corner",
         'DOMer Options menu is on the same line as the labels',
         'DOMer Augmented DOM view has its missing label',
+    )),
+    ('1.3.4', (
+        'Examples: each DOMer-solvable DOM / prototype-pollution / '
+        'web-message lab gains a DOMer solution alongside the manual one',
+        'Tips: the client-side prototype-pollution source and gadget '
+        'theory pages show how DOMer finds them',
+        'Knowledge base: the DOM XSS and prototype-pollution automation '
+        'notes name DOMer',
     )),
 )
 
