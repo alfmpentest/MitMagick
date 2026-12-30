@@ -1877,6 +1877,11 @@ def standard_menu_order(items):
     return _opt_sort_block(list(items), '—')
 
 
+class _MenuText(str):
+    """A menu row's text as its own object, so the picked row is told apart from
+    another row with the same label (see scroll_menu)."""
+
+
 def scroll_menu(parent, label, items, width=None, keep_scroll=False):
     """A command dropdown with a STATIC '<label> ▾' button (▾ at the right border)
     that opens the Wizard-style `scroll_pick` popup on click — same look/animation as
@@ -1906,11 +1911,14 @@ def scroll_menu(parent, label, items, width=None, keep_scroll=False):
         its = clip + its
         if not its:
             return
-        texts = [t for t, _c in its]
+        texts = [_MenuText(t) for t, _c in its]
         div_idxs = {i for i, (_t, c) in enumerate(its) if c is None}
 
         def pick(v):
-            i = texts.index(v)
+            # By identity first: sub-sections may hold rows with equal labels.
+            i = next((k for k, t in enumerate(texts) if t is v), None)
+            if i is None:
+                i = texts.index(v)
             c = its[i][1]
             if c:
                 c()

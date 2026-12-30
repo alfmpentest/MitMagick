@@ -9,7 +9,7 @@
 #
 # DOMer — a DOM-Invader-style client-side DOM-vulnerability workbench, built on
 # MitMagick's own headless-browser engine (the one Clickjacker uses). One window
-# with a MODE dropdown (top-left) that swaps the body widgets; every mode is
+# whose Options ▾ ▸ Type picks the MODE (it swaps the body widgets); every mode is
 # driven by a *headless capture action* (navigate a real browser to a crafted
 # state, run instrumentation injected BEFORE the page's own scripts via Chrome
 # CDP addScriptToEvaluateOnNewDocument, read the result back). The modes:
@@ -750,7 +750,7 @@ def dom_snapshot(base, canary='', log=None):
 
 
 # ── the dialog ─────────────────────────────────────────────────────────────────
-# DOMer modes: (key, menu label). The top-left dropdown picks one; _show_mode
+# DOMer modes: (key, menu label). Options ▾ ▸ Type picks one; _show_mode
 # builds that mode's widgets into the swappable body frame.
 DOM_MODES = [
     ('canary',      'Source → sink (canary)'),
@@ -762,12 +762,16 @@ _DOM_MODE_LABELS = dict(DOM_MODES)
 
 
 class DOMerDialog(tk.Toplevel):
-    """DOM-Invader-style DOM-vulnerability workbench. A MODE dropdown (top-left,
-    Options ▾ top-right) swaps the body between the source→sink canary tracer,
-    the prototype-pollution scanner/exploit builder, the postMessage monitor +
-    replay, and the augmented-DOM view. The target URL and the Log pane are
-    shared by every mode. Each action is a headless capture; the log narrates
-    each load."""
+    """DOM-Invader-style DOM-vulnerability workbench. Options ▾ ▸ Type swaps the
+    body between the source→sink canary tracer, the prototype-pollution
+    scanner/exploit builder, the postMessage monitor + replay, and the
+    augmented-DOM view; Options ▾ ▸ Manage holds each type's settings (sources,
+    auto-click, target URL, highlighted canary). The target URL is
+    shared by every mode; the title bar names the type and the target. Each
+    action is a headless capture, narrated in the Log pane; every type keeps its
+    own log, shown while that type is selected."""
+
+    _CELL_MAX = 1000                 # chars shown in one table cell
 
     def __init__(self, parent, node=None, on_save=None, mode='canary'):
         super().__init__(parent, bg=C['bg'])
@@ -785,14 +789,16 @@ class DOMerDialog(tk.Toplevel):
         self._findings = []              # PP gadget→sink findings
         self._flows = []                 # canary flows
         self._messages = []              # postMessage monitor results
+        self._dom_tree = ''              # last augmented-DOM snapshot
+        self._tables = []                # the current mode's result tables
+        self._logs = {k: [] for k, _l in DOM_MODES}     # log lines per type
+        self._run_mode = None            # the type whose action is running
 
         url = ''
         if node is not None:
             url = getattr(node, 'req_url', '') or getattr(node, 'url', '') or ''
         self.target_var = tk.StringVar(value=url)
         self.exploit_var = tk.StringVar(value='')
-        self.mode_var = tk.StringVar(
-            value=_DOM_MODE_LABELS.get(mode, _DOM_MODE_LABELS['canary']))
         self._mode = mode if mode in _DOM_MODE_LABELS else 'canary'
         # canary source toggles + auto-click (shared across rebuilds)
         self._src_vars = {k: tk.BooleanVar(value=k in ('query', 'hash'))
@@ -810,118 +816,195 @@ class DOMerDialog(tk.Toplevel):
         top.pack(fill='x', padx=6, pady=(6, 0))
         self._opt_btn = scroll_menu(top, 'Options', self._options_items, width=10)
         self._opt_btn.pack(side='right', padx=(8, 0))
-        self._mode_btn = styled_dropdown(
-            top, self.mode_var, [l for _k, l in DOM_MODES],
-            command=self._mode_picked, width=24)
-        self._mode_btn.pack(side='left')
-        attach_tooltip(self._mode_btn, 'Pick what DOMer should do; its controls '
-                                       'load below.')
-
-        urow = tk.Frame(self, bg=C['bg'])
-        urow.pack(fill='x', padx=8, pady=(6, 2))
-        tk.Label(urow, text='Target URL:', bg=C['bg'],
-                 font=C['font']).pack(side='left')
-        tk.Entry(urow, textvariable=self.target_var, font=C['mono'],
-                 bg=C['window'], fg=C['black'], relief='sunken', bd=2,
-                 insertbackground=C['black']).pack(
-            side='left', fill='x', expand=True, padx=(6, 0))
+        self._actions = tk.Frame(top, bg=C['bg'])    # the mode's action buttons
+        self._actions.pack(side='left')
 
         self._body = tk.Frame(self, bg=C['bg'])
         self._body.pack(fill='both', expand=True, padx=8, pady=(2, 4))
 
         tk.Label(self, text='Log', bg=C['bg'], font=C['font']).pack(
             anchor='w', padx=8)
-        self._log = Text95(self, height=6)
-        self._log.pack(fill='both', expand=False, padx=8, pady=(0, 8))
+        lwrap = tk.Frame(self, bg=C['bg'])      # dedicated frame for dual_scrollbars
+        lwrap.pack(fill='x', padx=8, pady=(0, 8))
+        self._log = dual_scrollbars(Text95(lwrap, height=6))
         bind_rightclick_menu(self._log, self._opt_btn.open_menu)
 
         self._show_mode()
 
-    def _mode_picked(self, label):
-        for k, l in DOM_MODES:
-            if l == label:
-                self._mode = k
-                break
+    def _pick_mode(self, mode):
+        """Options ▾ ▸ Type: switch to `mode` (a DOM_MODES key)."""
+        self._mode = mode
         self._show_mode()
 
-    def _clear_body(self):
-        for w in list(self._body.children.values()):
-            w.destroy()
-
     def _show_mode(self):
-        self._clear_body()
+        self._tables = []
+        for box in (self._actions, self._body):
+            for w in list(box.children.values()):
+                w.destroy()
         builder = {'canary': self._build_canary, 'protopp': self._build_protopp,
                    'postmessage': self._build_postmessage,
                    'dom': self._build_dom}.get(self._mode, self._build_canary)
         builder()
+        bind_rightclick_menu(self._body, self._opt_btn.open_menu)
+        self._show_log()
+        self._refresh_title()
+
+    def _refresh_title(self):
+        """The type and target are set from Options ▾, so the title shows them."""
+        self.title('DOMer — %s — %s' % (
+            _DOM_MODE_LABELS[self._mode],
+            self.target_var.get().strip() or '(no target URL)'))
+
+    # ── result tables (the History table's look and sorting) ──
+    def _table(self, parent, cols, on_select=None, height=7):
+        """A table laid out in its OWN frame `parent`: sunken border, both
+        scrollbars, click-to-sort headings. `cols` is [(id, title), …]; the last
+        column takes the spare width. Row iids are indexes into the record list."""
+        parent.rowconfigure(0, weight=1)
+        parent.columnconfigure(0, weight=1)
+        box = tk.Frame(parent, relief='sunken', bd=2, bg=C['window'])
+        box.grid(row=0, column=0, sticky='nsew')
+        box.rowconfigure(0, weight=1)
+        box.columnconfigure(0, weight=1)
+        tree = ttk.Treeview(box, columns=[c for c, _t in cols], show='headings',
+                            selectmode='browse', height=height)
+        tree.grid(row=0, column=0, sticky='nsew')
+        vsb = tk.Scrollbar(parent, orient='vertical', command=tree.yview)
+        hsb = tk.Scrollbar(parent, orient='horizontal', command=tree.xview)
+        tree.config(yscrollcommand=vsb.set, xscrollcommand=hsb.set)
+        vsb.grid(row=0, column=1, sticky='ns')
+        hsb.grid(row=1, column=0, sticky='ew')
+        tree._dom_cols, tree._dom_sorts = cols, []
+        for cid, _title in cols:
+            tree.heading(cid, command=lambda c=cid: self._sort_table(tree, c))
+        # A long value makes the last column wider than the window; a centred
+        # title would sit out of sight.
+        tree.heading(cols[-1][0], anchor='w')
+        if on_select is not None:
+            tree.bind('<<TreeviewSelect>>', lambda _e: on_select())
+        tree._on_style = lambda: self._fit_table(tree)
+        self._tables.append(tree)
+        self._order_table(tree)
+        self._fit_table(tree)
+        return tree
+
+    def _fill_table(self, tree, rows):
+        """Replace the rows of `tree` with `rows` (tuples of cell text)."""
+        def cell(v):
+            v = ' '.join(str(v or '').split())
+            return v if len(v) <= self._CELL_MAX else v[:self._CELL_MAX] + '…'
+        try:
+            tree.delete(*tree.get_children())
+            for i, row in enumerate(rows):
+                tree.insert('', 'end', iid=str(i), values=[cell(v) for v in row])
+            self._order_table(tree)
+            self._fit_table(tree)
+        except tk.TclError:
+            pass                    # the type was switched while a scan ran
+
+    def _fit_table(self, tree):
+        """Size each column to its title and widest cell, so the horizontal
+        scrollbar can reach the end of a long value."""
+        from tkinter import font as _tkfont
+        f = _tkfont.Font(root=tree, font=ttk.Style(tree).lookup(
+            'Treeview', 'font') or 'TkDefaultFont')
+        last = tree._dom_cols[-1][0]
+        for cid, title in tree._dom_cols:
+            w = max([sort_heading_width(tree, title, 60)]
+                    + [f.measure(tree.set(i, cid)) + 16
+                       for i in tree.get_children()])
+            tree.column(cid, width=w, minwidth=w, anchor='w', stretch=cid == last)
+
+    def _sort_table(self, tree, col):
+        """Cycle a column's sort like History: ascending → descending → none;
+        several columns sort together in the order they were clicked."""
+        sorts = tree._dom_sorts
+        for i, (c, d) in enumerate(sorts):
+            if c == col:
+                if d > 0:
+                    sorts[i] = (col, -1)
+                else:
+                    del sorts[i]
+                break
+        else:
+            sorts.append((col, 1))
+        self._order_table(tree)
+
+    def _order_table(self, tree):
+        """Apply the active sorts (moving rows keeps the selection) and repaint
+        the headings' ▲ / ▼ marks."""
+        sorts = tree._dom_sorts
+        iids = sorted(tree.get_children(), key=int)
+        for col, d in reversed(sorts):
+            iids.sort(key=lambda i: tree.set(i, col).lower(), reverse=d < 0)
+        for n, iid in enumerate(iids):
+            tree.move(iid, '', n)
+        rank = {c: (n + 1, d) for n, (c, d) in enumerate(sorts)}
+        for cid, title in tree._dom_cols:
+            mark = ''
+            if cid in rank:
+                n, d = rank[cid]
+                mark = (' ▲' if d > 0 else ' ▼') + (str(n) if len(sorts) > 1 else '')
+            tree.heading(cid, text=title + mark)
+
+    @staticmethod
+    def _picked(tree, records):
+        """The record behind the selected row, or None."""
+        sel = tree.selection()
+        i = int(sel[0]) if sel else -1
+        return records[i] if 0 <= i < len(records) else None
+
+    @staticmethod
+    def _pick_first(tree):
+        try:
+            rows = tree.get_children()
+            if rows:
+                tree.selection_set(rows[0])
+        except tk.TclError:
+            pass                    # the type was switched while a scan ran
 
     # ── mode: Source → sink (canary) ──
     def _build_canary(self):
         b = self._body
-        top = tk.Frame(b, bg=C['bg'])
-        top.pack(fill='x', pady=(0, 2))
-        tk.Label(top, text='Sources:', bg=C['bg'], font=C['font']).pack(side='left')
-        for key, label in DOM_CANARY_SOURCES:
-            tk.Checkbutton(top, text=label, variable=self._src_vars[key],
-                           bg=C['bg'], activebackground=C['bg'],
-                           selectcolor=C['window'], highlightthickness=0,
-                           takefocus=0, font=C['font']).pack(side='left',
-                                                             padx=(6, 0))
-        arow = tk.Frame(b, bg=C['bg'])
-        arow.pack(fill='x', pady=(0, 4))
-        tk.Checkbutton(arow, text='Auto-click / auto-fire after load',
-                       variable=self._auto_var, bg=C['bg'],
-                       activebackground=C['bg'], selectcolor=C['window'],
-                       highlightthickness=0, takefocus=0,
-                       font=C['font']).pack(side='left')
-        self._trace_btn = Btn(arow, text='Trace sources → sinks',
+        self._trace_btn = Btn(self._actions, text='Trace sources → sinks',
                               command=self._run_canary, bg=C['go_bg'],
                               fg=C['action_fg'])
-        self._trace_btn.pack(side='right')
+        self._trace_btn.pack(side='left')
 
-        mid = tk.Frame(b, bg=C['bg'])
-        mid.pack(fill='both', expand=True)
-        mid.rowconfigure(1, weight=1)
-        mid.columnconfigure(0, weight=1)
-        tk.Label(mid, text='Flows (source → sink)', bg=C['bg'],
-                 font=C['font']).grid(row=0, column=0, sticky='w')
-        self._flow_list = tk.Listbox(mid, font=C['mono'], bg=C['window'],
-                                     fg=C['black'], relief='sunken', bd=2,
-                                     exportselection=False, activestyle='none',
-                                     height=7)
-        self._flow_list.grid(row=1, column=0, sticky='nsew')
-        self._flow_list.bind('<<ListboxSelect>>',
-                             lambda _e: self._flow_selected())
+        tk.Label(b, text='Flows (source → sink)', bg=C['bg'],
+                 font=C['font']).pack(anchor='w')
+        # The detail pane is packed first (from the bottom) so a short window
+        # shrinks the table, not the pane.
+        dwrap = tk.Frame(b, bg=C['bg'])
+        dwrap.pack(side='bottom', fill='x')
+        self._flow_detail = dual_scrollbars(Text95(dwrap, height=7))
         tk.Label(b, text='Selected flow — value & stack trace', bg=C['bg'],
-                 font=C['font']).pack(anchor='w', pady=(4, 0))
-        self._flow_detail = Text95(b, height=7)
-        self._flow_detail.pack(fill='both', expand=False)
+                 font=C['font']).pack(side='bottom', anchor='w', pady=(4, 0))
+        fwrap = tk.Frame(b, bg=C['bg'])
+        fwrap.pack(fill='both', expand=True)
+        self._flow_list = self._table(
+            fwrap, [('source', 'Source'), ('sink', 'Sink'), ('value', 'Value')],
+            self._flow_selected)
         self._refill_flows()
 
     def _refill_flows(self):
-        if not hasattr(self, '_flow_list'):
-            return
-        self._flow_list.delete(0, 'end')
-        for f in self._flows:
-            self._flow_list.insert('end', '%-14s → %s' % (f['source_label'],
-                                                          f['sink']))
+        self._fill_table(self._flow_list, [
+            (f['source_label'], f['sink'], f.get('value')) for f in self._flows])
 
     def _flow_selected(self):
-        sel = self._flow_list.curselection()
-        if not sel or not (0 <= sel[0] < len(self._flows)):
-            return
-        f = self._flows[sel[0]]
-        self._flow_detail.set_content(
+        f = self._picked(self._flow_list, self._flows)
+        self._flow_detail.set_content('' if f is None else (
             'source: %s\nsink:   %s\n\nvalue:\n%s\n\nstack:\n%s'
             % (f['source_label'], f['sink'], f.get('value', ''),
-               f.get('stack') or '(no stack captured)'))
+               f.get('stack') or '(no stack captured)')))
 
     def _run_canary(self):
         if self._busy:
             return
         base = self.target_var.get().strip()
         if not base:
-            warn_unavailable(self, 'DOMer', 'Enter a target URL first.')
+            warn_unavailable(self, 'DOMer', 'Set a target URL first '
+                             '(Options ▾ ▸ Manage).')
             return
         sources = [k for k, _l in DOM_CANARY_SOURCES if self._src_vars[k].get()]
         if not sources:
@@ -952,8 +1035,7 @@ class DOMerDialog(tk.Toplevel):
         self._flows = flows
         self._refill_flows()
         if flows:
-            self._flow_list.selection_set(0)
-            self._flow_selected()
+            self._pick_first(self._flow_list)
             pp.finish(ok=True, msg='Found %d flow(s).' % len(flows))
         else:
             self._log_line('No source reached a sink.', 'warn')
@@ -963,13 +1045,11 @@ class DOMerDialog(tk.Toplevel):
     # ── mode: Prototype pollution ──
     def _build_protopp(self):
         b = self._body
-        brow = tk.Frame(b, bg=C['bg'])
-        brow.pack(fill='x', pady=(0, 4))
-        self._src_btn = Btn(brow, text='Scan sources',
+        self._src_btn = Btn(self._actions, text='Scan sources',
                             command=self._scan_sources, bg=C['go_bg'],
                             fg=C['action_fg'])
         self._src_btn.pack(side='left')
-        self._gad_btn = Btn(brow, text='Scan for gadgets',
+        self._gad_btn = Btn(self._actions, text='Scan for gadgets',
                             command=self._scan_gadgets,
                             state='normal' if self._sources else 'disabled')
         self._gad_btn.pack(side='left', padx=(6, 0))
@@ -985,17 +1065,14 @@ class DOMerDialog(tk.Toplevel):
                  font=C['font']).grid(row=0, column=0, sticky='w')
         tk.Label(mid, text='Gadgets → sinks', bg=C['bg'],
                  font=C['font']).grid(row=0, column=1, sticky='w')
-        self._src_list = tk.Listbox(mid, font=C['mono'], bg=C['window'],
-                                    fg=C['black'], relief='sunken', bd=2,
-                                    exportselection=False, activestyle='none')
-        self._src_list.grid(row=1, column=0, sticky='nsew', padx=(0, 3))
-        self._src_list.bind('<<ListboxSelect>>', lambda _e: self._src_selected())
-        self._find_list = tk.Listbox(mid, font=C['mono'], bg=C['window'],
-                                     fg=C['black'], relief='sunken', bd=2,
-                                     exportselection=False, activestyle='none')
-        self._find_list.grid(row=1, column=1, sticky='nsew', padx=(3, 0))
-        self._find_list.bind('<<ListboxSelect>>',
-                             lambda _e: self._find_selected())
+        swrap = tk.Frame(mid, bg=C['bg'])
+        swrap.grid(row=1, column=0, sticky='nsew', padx=(0, 3))
+        self._src_list = self._table(
+            swrap, [('source', 'Source'), ('vector', 'Vector')])
+        gwrap = tk.Frame(mid, bg=C['bg'])
+        gwrap.grid(row=1, column=1, sticky='nsew', padx=(3, 0))
+        self._find_list = self._table(
+            gwrap, [('gadget', 'Gadget'), ('sink', 'Sink')], self._find_selected)
 
         xrow = tk.Frame(b, bg=C['bg'])
         xrow.pack(fill='x', pady=(2, 0))
@@ -1009,23 +1086,31 @@ class DOMerDialog(tk.Toplevel):
         Btn(xrow, text='Copy', command=self._copy_exploit).pack(side='left',
                                                                 padx=(6, 0))
         # repopulate from kept state
-        for s in self._sources:
-            self._src_list.insert('end', s['label'])
-        if self._sources:
-            self._src_list.selection_set(0)
-        for f in self._findings:
-            self._find_list.insert('end', '%s → %s' % (f['gadget'], f['sink']))
+        self._refill_sources()
+        self._pick_first(self._src_list)
+        self._refill_findings()
+
+    def _refill_sources(self):
+        # A label is 'query string  __proto__[x]': the place, padded to 14, then
+        # how the key is written.
+        self._fill_table(self._src_list, [
+            (s['label'][:14], s['label'][14:]) for s in self._sources])
+
+    def _refill_findings(self):
+        self._fill_table(self._find_list, [
+            (f['gadget'], f['sink']) for f in self._findings])
 
     def _scan_sources(self):
         if self._busy:
             return
         base = self.target_var.get().strip()
         if not base:
-            warn_unavailable(self, 'DOMer', 'Enter a target URL first.')
+            warn_unavailable(self, 'DOMer', 'Set a target URL first '
+                             '(Options ▾ ▸ Manage).')
             return
         self._set_busy(True)
-        self._src_list.delete(0, 'end')
         self._sources = []
+        self._refill_sources()
         pp = ProgressPopup(self, title='DOMer — scanning pollution sources',
                            expected_steps=len(PP_SOURCE_SYNTAXES) + 1)
 
@@ -1044,11 +1129,9 @@ class DOMerDialog(tk.Toplevel):
 
     def _sources_done(self, found, pp):
         self._sources = found
-        for s in found:
-            self._src_list.insert('end', s['label'])
+        self._refill_sources()
         if found:
-            self._src_list.selection_set(0)
-            self._gad_btn.config(state='normal')
+            self._pick_first(self._src_list)
             pp.finish(ok=True, msg='Found %d source(s).' % len(found))
         else:
             self._log_line('No prototype-pollution source found.', 'warn')
@@ -1065,8 +1148,8 @@ class DOMerDialog(tk.Toplevel):
         base = self.target_var.get().strip()
         src = self._current_source()
         self._set_busy(True)
-        self._find_list.delete(0, 'end')
         self._findings = []
+        self._refill_findings()
         pp = ProgressPopup(self, title='DOMer — scanning gadgets',
                            expected_steps=len(PP_GADGETS) + 1)
         self._log_line('Scanning gadgets via %s …' % src['label'])
@@ -1087,11 +1170,9 @@ class DOMerDialog(tk.Toplevel):
 
     def _gadgets_done(self, found, pp):
         self._findings = found
-        for f in found:
-            self._find_list.insert('end', '%s → %s' % (f['gadget'], f['sink']))
+        self._refill_findings()
         if found:
-            self._find_list.selection_set(0)
-            self._find_selected()
+            self._pick_first(self._find_list)
             pp.finish(ok=True, msg='Found %d gadget(s).' % len(found))
         else:
             self._log_line('No exploitable gadget found.', 'warn')
@@ -1099,27 +1180,14 @@ class DOMerDialog(tk.Toplevel):
         self._set_busy(False)
 
     def _current_source(self):
-        sel = self._src_list.curselection()
-        i = sel[0] if sel else 0
-        return self._sources[i] if 0 <= i < len(self._sources) else self._sources[0]
-
-    def _src_selected(self):
-        if self._sources:
-            self._gad_btn.config(state='normal')
+        return self._picked(self._src_list, self._sources) or self._sources[0]
 
     def _find_selected(self):
-        sel = self._find_list.curselection()
-        if not sel:
-            return
-        i = sel[0]
-        if 0 <= i < len(self._findings):
-            f = self._findings[i]
+        f = self._picked(self._find_list, self._findings)
+        if f is not None:
             self.exploit_var.set(f['exploit'])
-            try:
-                self._open_btn.config(
-                    state='normal' if f.get('exploit_kind') == 'url' else 'disabled')
-            except tk.TclError:
-                pass
+            self._open_btn.config(
+                state='normal' if f.get('exploit_kind') == 'url' else 'disabled')
 
     def _open_exploit(self):
         url = self.exploit_var.get().strip()
@@ -1136,12 +1204,14 @@ class DOMerDialog(tk.Toplevel):
         opener = getattr(app, '_open_url_in_browser', None) if app else None
         if opener is not None:
             opener(url)
-            self._log_line('Opened exploit through the proxy.', 'ok')
+            self._log_line('Opened exploit through the proxy.', 'ok',
+                           mode='protopp')
             return
         try:
             import webbrowser
             webbrowser.open(url)
-            self._log_line('Opened exploit in the default browser.', 'ok')
+            self._log_line('Opened exploit in the default browser.', 'ok',
+                           mode='protopp')
         except Exception as e:
             warn_unavailable(self, 'DOMer', 'Could not open a browser:\n%s' % e)
 
@@ -1152,29 +1222,23 @@ class DOMerDialog(tk.Toplevel):
         try:
             self.clipboard_clear()
             self.clipboard_append(url)
-            self._log_line('Exploit copied to clipboard.', 'ok')
+            self._log_line('Exploit copied to clipboard.', 'ok',
+                           mode='protopp')
         except tk.TclError:
             pass
 
     # ── mode: postMessage ──
     def _build_postmessage(self):
         b = self._body
-        mrow = tk.Frame(b, bg=C['bg'])
-        mrow.pack(fill='x', pady=(0, 4))
-        Btn(mrow, text='Monitor messages', command=self._run_monitor,
+        Btn(self._actions, text='Monitor messages', command=self._run_monitor,
             bg=C['go_bg'], fg=C['action_fg']).pack(side='left')
-        tk.Checkbutton(mrow, text='Auto-click after load', variable=self._auto_var,
-                       bg=C['bg'], activebackground=C['bg'],
-                       selectcolor=C['window'], highlightthickness=0, takefocus=0,
-                       font=C['font']).pack(side='left', padx=(8, 0))
 
         tk.Label(b, text='Messages received', bg=C['bg'],
                  font=C['font']).pack(anchor='w')
-        self._msg_list = tk.Listbox(b, font=C['mono'], bg=C['window'],
-                                    fg=C['black'], relief='sunken', bd=2,
-                                    exportselection=False, activestyle='none',
-                                    height=7)
-        self._msg_list.pack(fill='both', expand=True)
+        mwrap = tk.Frame(b, bg=C['bg'])
+        mwrap.pack(fill='both', expand=True)
+        self._msg_list = self._table(
+            mwrap, [('origin', 'Origin'), ('data', 'Data')])
 
         srow = tk.Frame(b, bg=C['bg'])
         srow.pack(fill='x', pady=(6, 0))
@@ -1187,21 +1251,24 @@ class DOMerDialog(tk.Toplevel):
         Btn(srow, text='Send', command=self._run_send).pack(side='left')
         attach_tooltip(srow, 'Posts the data to the page. §MARK§ is replaced with '
                              'a unique marker so a sink that echoes it is flagged.')
-        for m in self._messages:
-            self._msg_list.insert('end', '%-28s %s' % (m.get('origin', ''),
-                                                       m.get('data', '')))
+        self._refill_messages()
+
+    def _refill_messages(self):
+        self._fill_table(self._msg_list, [
+            (m.get('origin'), m.get('data')) for m in self._messages])
 
     def _run_monitor(self):
         if self._busy:
             return
         base = self.target_var.get().strip()
         if not base:
-            warn_unavailable(self, 'DOMer', 'Enter a target URL first.')
+            warn_unavailable(self, 'DOMer', 'Set a target URL first '
+                             '(Options ▾ ▸ Manage).')
             return
         auto = self._auto_var.get()
         self._set_busy(True)
-        self._msg_list.delete(0, 'end')
         self._messages = []
+        self._refill_messages()
         pp = ProgressPopup(self, title='DOMer — monitoring messages',
                            expected_steps=2)
 
@@ -1221,9 +1288,7 @@ class DOMerDialog(tk.Toplevel):
 
     def _monitor_done(self, res, pp):
         self._messages = res.get('messages') or []
-        for m in self._messages:
-            self._msg_list.insert('end', '%-28s %s' % (m.get('origin', ''),
-                                                       m.get('data', '')))
+        self._refill_messages()
         pp.finish(ok=True, msg='Captured %d message(s).' % len(self._messages))
         self._set_busy(False)
 
@@ -1232,7 +1297,8 @@ class DOMerDialog(tk.Toplevel):
             return
         base = self.target_var.get().strip()
         if not base:
-            warn_unavailable(self, 'DOMer', 'Enter a target URL first.')
+            warn_unavailable(self, 'DOMer', 'Set a target URL first '
+                             '(Options ▾ ▸ Manage).')
             return
         data = self._pm_data_var.get()
         self._set_busy(True)
@@ -1266,26 +1332,21 @@ class DOMerDialog(tk.Toplevel):
     # ── mode: Augmented DOM ──
     def _build_dom(self):
         b = self._body
-        drow = tk.Frame(b, bg=C['bg'])
-        drow.pack(fill='x', pady=(0, 4))
-        Btn(drow, text='Snapshot DOM', command=self._run_snapshot,
+        Btn(self._actions, text='Snapshot DOM', command=self._run_snapshot,
             bg=C['go_bg'], fg=C['action_fg']).pack(side='left')
-        tk.Label(drow, text='Highlight canary:', bg=C['bg'],
-                 font=C['font']).pack(side='left', padx=(8, 0))
-        tk.Entry(drow, textvariable=self._canary_var, font=C['mono'], width=18,
-                 bg=C['window'], fg=C['black'], relief='sunken', bd=2,
-                 insertbackground=C['black']).pack(side='left', padx=(4, 0))
         wrap = tk.Frame(b, bg=C['bg'])      # dedicated frame for dual_scrollbars
         wrap.pack(fill='both', expand=True)
         self._dom_txt = Text95(wrap, height=16)
         dual_scrollbars(self._dom_txt)
+        self._dom_txt.set_content(self._dom_tree)
 
     def _run_snapshot(self):
         if self._busy:
             return
         base = self.target_var.get().strip()
         if not base:
-            warn_unavailable(self, 'DOMer', 'Enter a target URL first.')
+            warn_unavailable(self, 'DOMer', 'Set a target URL first '
+                             '(Options ▾ ▸ Manage).')
             return
         canary = self._canary_var.get().strip()
         self._set_busy(True)
@@ -1306,41 +1367,85 @@ class DOMerDialog(tk.Toplevel):
         _dom_threading.Thread(target=work, daemon=True).start()
 
     def _snapshot_done(self, tree, pp):
-        self._dom_txt.set_content(tree or '(empty)')
+        self._dom_tree = tree or '(empty)'
+        try:
+            self._dom_txt.set_content(self._dom_tree)
+        except tk.TclError:
+            pass                    # type switched meanwhile; shown on return
         pp.finish(ok=True, msg='DOM captured.')
         self._set_busy(False)
 
-    # ── Options ▾ (mode-aware) ──
+    # ── Options ▾ ──
     def _options_items(self):
-        items = [(divider('Scan'), None)]
-        if self._mode == 'canary':
-            items.append(('Trace sources → sinks', self._run_canary))
-        elif self._mode == 'protopp':
-            items += [('Scan sources', self._scan_sources),
-                      ('Scan for gadgets', self._scan_gadgets)]
-        elif self._mode == 'postmessage':
-            items += [('Monitor messages', self._run_monitor),
-                      ('Send message', self._run_send)]
-        elif self._mode == 'dom':
-            items.append(('Snapshot DOM', self._run_snapshot))
-        items.append(('Clear log', self._clear_log))
+        reopen = lambda: _reopen_menu(self._opt_btn)
+
+        def toggle(var):
+            var.set(not var.get())
+            reopen()
+
+        def check(var, label):
+            return mark_rows([(var, label)], lambda v: v.get(), toggle)
+
+        items = [(divider('Type'), None)]
+        items += mark_rows(DOM_MODES, lambda k: k == self._mode, self._pick_mode,
+                           on='●', off='○')
+        # Manage: one sub-section per type.
+        items.append((divider('Manage'), None))
+        for mode, label in DOM_MODES:
+            items.append((subdivider(label), None))
+            items.append(('Clear log', lambda m=mode: self._clear_log(m)))
+            if mode == 'canary':
+                for key, src in DOM_CANARY_SOURCES:
+                    items += check(self._src_vars[key], src)
+                items += check(self._auto_var, 'Auto-click / auto-fire after load')
+            elif mode == 'postmessage':
+                items += check(self._auto_var, 'Auto-click after load')
+            if mode == 'dom':
+                items.append(('Target URL / highlight canary',
+                              lambda: self._edit_target(canary=True)))
+            else:
+                items.append(('Target URL', self._edit_target))
         items += tools_rows(lambda: [self._log], self)
         items += guidance_rows()
         return items
 
+    def _edit_target(self, canary=False):
+        """The small popup for the target URL (plus the canary to highlight, for
+        the augmented DOM)."""
+        fields = [('Target URL:', self.target_var.get())]
+        if canary:
+            fields.append(('Highlight canary:', self._canary_var.get()))
+        res = ask_fields('DOMer — target', fields, parent=self)
+        if res is None:
+            return
+        self.target_var.set(res[0].strip())
+        if canary:
+            self._canary_var.set(res[1].strip())
+        self._refresh_title()
+
     # ── logging (UI thread) ──
-    def _log_line(self, msg, tag=None):
+    def _log_line(self, msg, tag=None, mode=None):
+        """Log to `mode`, by default the type whose action is running (the user
+        may have switched type meanwhile), else the current one."""
+        mode = mode or self._run_mode or self._mode
+        self._logs[mode].append(msg)
+        if mode != self._mode:
+            return
         try:
             self._log.insert('end', msg + '\n')
             self._log.see('end')
         except tk.TclError:
             pass
 
-    def _clear_log(self):
-        try:
-            self._log.delete('1.0', 'end')
-        except tk.TclError:
-            pass
+    def _show_log(self):
+        """Fill the Log pane with the current type's log."""
+        self._log.set_content(''.join(m + '\n' for m in self._logs[self._mode]))
+        self._log.see('end')
+
+    def _clear_log(self, mode):
+        self._logs[mode].clear()
+        if mode == self._mode:
+            self._show_log()
 
     def _ui(self, fn):
         try:
@@ -1350,6 +1455,7 @@ class DOMerDialog(tk.Toplevel):
 
     def _set_busy(self, busy):
         self._busy = busy
+        self._run_mode = self._mode if busy else None
         state = 'disabled' if busy else 'normal'
         for name in ('_trace_btn', '_src_btn'):
             w = getattr(self, name, None)
@@ -1367,9 +1473,8 @@ class DOMerDialog(tk.Toplevel):
                 pass
 
     def _on_escape(self):
-        w = self.focus_get()
-        if isinstance(w, (tk.Entry, tk.Listbox, tk.Text)):
-            try:
-                self.focus_set()
-            except tk.TclError:
-                pass
+        """Esc drops the keyboard focus and every table's selection."""
+        for tree in self._tables:
+            tree.selection_remove(*tree.selection())
+            tree.focus('')
+        self.focus_set()

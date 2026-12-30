@@ -46,7 +46,7 @@ def _csrf_arg(enabled):
 # ─────────────────────────────────────────────
 # Settings dialog
 # ─────────────────────────────────────────────
-APP_VERSION = '1.3.0'   # shown in Settings ▸ About next to the name
+APP_VERSION = '1.3.1'   # shown in Settings ▸ About next to the name
 
 # Settings ▸ Change log: (version, one line per new feature / fix) for every
 # published version. Add the new version's lines here when publishing it; the
@@ -164,6 +164,19 @@ CHANGELOG = (
         'receives and send a crafted message to probe for sinks',
         'DOMer augmented-DOM view: snapshot the live DOM with shadow roots '
         'expanded',
+    )),
+    ('1.3.1', (
+        'DOMer results are shown in sortable tables with scrollbars, like '
+        'History',
+        'DOMer read-only text boxes have vertical and horizontal '
+        'scrollbars',
+        "DOMer Options menu: pick the mode in Type, set each type's "
+        'sources, auto-click, target URL and highlighted canary in Manage',
+        'Each DOMer type keeps its own log, with its own Clear log',
+        'DOMer title bar shows the current type and target URL',
+        'DOMer no longer stays stuck as busy when the type is switched '
+        'during a scan',
+        'Menu rows that share a label now each run their own action',
     )),
 )
 

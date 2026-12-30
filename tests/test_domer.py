@@ -13,8 +13,8 @@ Covers:
      no real browser.
   4. "Send to DOMer" appears in every Options ▾ Send section, and the tool is one
      of the empty Send-to Tools rows.
-  5. The dialog: it seeds the target from a node, exposes the mode dropdown, and
-     each mode builds its widgets.
+  5. The dialog: it seeds the target from a node, offers the modes in Options ▾ ▸
+     Type and their settings in ▸ Manage, and each mode builds its widgets.
   6. The Repeater's JS-render toggle: off by default, appears in its Options ▾,
      flips, and leaves the plain-HTTP send path in place when off.
 """
@@ -261,27 +261,151 @@ class Dialog(unittest.TestCase):
     def test_mode_switch_rebuilds_each_mode(self):
         d = R.DOMerDialog(_root, self._node())
         try:
-            d._mode_picked('Prototype pollution')
+            d._pick_mode('protopp')
             self.assertEqual(d._mode, 'protopp')
             self.assertTrue(hasattr(d, '_src_btn') and hasattr(d, '_find_list'))
-            d._mode_picked('postMessage')
+            d._pick_mode('postmessage')
             self.assertEqual(d._mode, 'postmessage')
             self.assertTrue(hasattr(d, '_msg_list'))
-            d._mode_picked('Augmented DOM')
+            d._pick_mode('dom')
             self.assertEqual(d._mode, 'dom')
             self.assertTrue(hasattr(d, '_dom_txt'))
         finally:
             d.destroy()
             settle()
 
-    def test_options_items_are_mode_aware(self):
+    def test_options_type_and_manage(self):
         d = R.DOMerDialog(_root, self._node())
         try:
-            self.assertIn('Trace sources → sinks', _labels(d._options_items()))
-            d._mode_picked('Prototype pollution')
-            labels = _labels(d._options_items())
-            self.assertIn('Scan sources', labels)
-            self.assertIn('Scan for gadgets', labels)
+            labels = _labels(R.standard_menu_order(d._options_items()))
+            self.assertNotIn(R.divider('Scan'), labels)
+            i = labels.index(R.divider('Type'))
+            self.assertEqual(set(labels[i + 1:i + 5]), {
+                '● Source → sink (canary)', '○ Prototype pollution',
+                '○ postMessage', '○ Augmented DOM'})
+            # every type keeps its own sub-section, even with a single row
+            for _k, name in R.DOM_MODES:
+                self.assertIn(R.subdivider(name), labels)
+            self.assertEqual(labels.count('Target URL'), 3)
+            self.assertIn('☑ Query string', labels)
+            self.assertEqual(labels.count('Clear log'), 4)   # one per type
+            self.assertIn('☐ Cookie', labels)
+            self.assertIn('Target URL / highlight canary', labels)
+            d._opt_btn.reopen_menu = lambda: None
+            dict(d._options_items())['☐ Cookie']()
+            self.assertTrue(d._src_vars['cookie'].get())
+            dict(d._options_items())['○ postMessage']()
+            self.assertEqual(d._mode, 'postmessage')
+            self.assertIn('postMessage', d.title())
+        finally:
+            d.destroy()
+            settle()
+
+    def test_each_type_has_its_own_log(self):
+        d = R.DOMerDialog(_root, self._node())
+        shown = lambda: d._log.get('1.0', 'end').strip()
+        real = R.scroll_pick
+
+        def clear_log_of(name):
+            """Pick the 'Clear log' row of sub-section `name` in the real menu."""
+            def fake(_btn, texts, on_pick, **_kw):
+                i = texts.index(R.subdivider(name))
+                on_pick(texts[texts.index('Clear log', i)])
+            R.__dict__['scroll_pick'] = fake
+            try:
+                d._opt_btn.open_menu()
+            finally:
+                R.__dict__['scroll_pick'] = real
+        try:
+            d._set_busy(True)
+            d._log_line('canary 1')
+            d._pick_mode('dom')
+            self.assertEqual(shown(), '')
+            d._log_line('canary 2')            # its scan is still running
+            self.assertEqual(shown(), '')
+            d._set_busy(False)
+            d._log_line('dom 1')
+            self.assertEqual(shown(), 'dom 1')
+            clear_log_of('Source → sink (canary)')
+            self.assertEqual(shown(), 'dom 1')
+            self.assertEqual(d._logs['canary'], [])
+            d._pick_mode('canary')
+            self.assertEqual(shown(), '')
+            d._log_line('canary 3')
+            clear_log_of('Augmented DOM')
+            self.assertEqual(shown(), 'canary 3')
+            self.assertEqual(d._logs['dom'], [])
+            clear_log_of('Source → sink (canary)')
+            self.assertEqual(shown(), '')
+        finally:
+            d.destroy()
+            settle()
+
+    def test_target_popup(self):
+        d = R.DOMerDialog(_root, self._node())
+        real, seen = R.ask_fields, []
+        answer = [None]
+
+        def fake(_title, fields, **_kw):
+            seen.append([l for l, _v in fields])
+            return answer[0]
+        R.__dict__['ask_fields'] = fake
+        try:
+            d._edit_target()                               # cancelled
+            self.assertEqual(d.target_var.get(), 'https://lab.example/?q=1')
+            answer[0] = ['https://new.example/', 'tok']
+            d._edit_target(canary=True)
+            self.assertEqual(seen, [['Target URL:'],
+                                    ['Target URL:', 'Highlight canary:']])
+            self.assertEqual(d.target_var.get(), 'https://new.example/')
+            self.assertEqual(d._canary_var.get(), 'tok')
+            self.assertIn('https://new.example/', d.title())
+        finally:
+            R.__dict__['ask_fields'] = real
+            d.destroy()
+            settle()
+
+    def test_flow_table_sorts_and_keeps_the_right_record(self):
+        d = R.DOMerDialog(_root, self._node())
+        try:
+            d._flows = [
+                {'source_label': 'Query string', 'sink': 'innerHTML',
+                 'value': 'one\ntwo', 'stack': 's1'},
+                {'source_label': 'Cookie', 'sink': 'eval', 'value': 'x' * 3000,
+                 'stack': 's2'}]
+            d._refill_flows()
+            t = d._flow_list
+            self.assertEqual(t.set('0', 'value'), 'one two')
+            d._sort_table(t, 'source')
+            self.assertEqual(t.get_children(), ('1', '0'))
+            self.assertEqual(t.heading('source', 'text'), 'Source ▲')
+            t.selection_set('1')
+            d.update()
+            self.assertIn('stack:\ns2', d._flow_detail.get('1.0', 'end'))
+            self.assertLess(t.xview()[1], 1.0)      # long value: can scroll right
+            d._on_escape()
+            d.update()
+            self.assertEqual(t.selection(), ())
+            self.assertEqual(d._flow_detail.get('1.0', 'end').strip(), '')
+        finally:
+            d.destroy()
+            settle()
+
+    def test_results_arriving_after_a_type_switch(self):
+        class PP:
+            def finish(self, **_kw):
+                pass
+        d = R.DOMerDialog(_root, self._node())
+        try:
+            flows = [{'source_label': 'Cookie', 'sink': 'eval'}]
+            d._pick_mode('dom')
+            d._canary_done(flows, PP())
+            self.assertFalse(d._busy)
+            d._pick_mode('canary')
+            self.assertEqual(len(d._flow_list.get_children()), 1)
+            d._snapshot_done('<html>', PP())
+            d._pick_mode('dom')
+            self.assertIn('<html>', d._dom_txt.get('1.0', 'end'))
         finally:
             d.destroy()
             settle()
