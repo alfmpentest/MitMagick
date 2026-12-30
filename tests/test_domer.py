@@ -341,6 +341,61 @@ class Dialog(unittest.TestCase):
             d.destroy()
             settle()
 
+    def test_action_buttons_sit_bottom_left(self):
+        want = {'canary': ['Trace sources → sinks'],
+                'protopp': ['Scan sources', 'Scan for gadgets'],
+                'postmessage': ['Monitor messages'], 'dom': ['Snapshot DOM']}
+        d = R.DOMerDialog(_root, self._node())
+        try:
+            for size in ('940x660', '680x500'):
+                d.geometry(size)
+                for mode, texts in want.items():
+                    d._pick_mode(mode)
+                    for _i in range(3):
+                        d.update()
+                    btns = d._actions.winfo_children()
+                    self.assertEqual([b.cget('text') for b in btns], texts)
+                    log_end = d._log.winfo_rooty() + d._log.winfo_height()
+                    for b in btns:
+                        self.assertGreaterEqual(b.winfo_rooty(), log_end)
+                        self.assertLessEqual(
+                            b.winfo_rooty() + b.winfo_height(),
+                            d.winfo_rooty() + d.winfo_height())
+                    self.assertLess(btns[0].winfo_rootx() - d.winfo_rootx(), 20)
+        finally:
+            d.destroy()
+            settle()
+
+    def test_labels_share_the_options_line(self):
+        want = {'canary': ['Flows (source → sink)'],
+                'protopp': ['Pollution sources', 'Gadgets → sinks'],
+                'postmessage': ['Messages received'],
+                'dom': ['Live DOM (shadow roots expanded)']}
+        d = R.DOMerDialog(_root, self._node())
+        try:
+            d.geometry('680x500')
+            o = d._opt_btn
+            for mode, texts in want.items():
+                d._pick_mode(mode)
+                for _i in range(3):
+                    d.update()
+                heads = [w for w in d._top.winfo_children()
+                         if isinstance(w, tk.Label)]
+                self.assertEqual([w.cget('text') for w in heads], texts)
+                for w in heads:
+                    mid = w.winfo_rooty() + w.winfo_height() // 2
+                    self.assertTrue(o.winfo_rooty() < mid
+                                    < o.winfo_rooty() + o.winfo_height())
+                    self.assertLess(w.winfo_rootx() + w.winfo_width(),
+                                    o.winfo_rootx())
+                if mode == 'protopp':       # each label over its own table
+                    for w, t in zip(heads, (d._src_list, d._find_list)):
+                        self.assertLessEqual(
+                            abs(w.winfo_rootx() - t.winfo_rootx()), 4)
+        finally:
+            d.destroy()
+            settle()
+
     def test_target_popup(self):
         d = R.DOMerDialog(_root, self._node())
         real, seen = R.ask_fields, []
