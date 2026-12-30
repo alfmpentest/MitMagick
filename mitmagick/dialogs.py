@@ -46,7 +46,7 @@ def _csrf_arg(enabled):
 # ─────────────────────────────────────────────
 # Settings dialog
 # ─────────────────────────────────────────────
-APP_VERSION = '1.3.2'   # shown in Settings ▸ About next to the name
+APP_VERSION = '1.3.3'   # shown in Settings ▸ About next to the name
 
 # Settings ▸ Change log: (version, one line per new feature / fix) for every
 # published version. Add the new version's lines here when publishing it; the
@@ -183,6 +183,11 @@ CHANGELOG = (
         'scope each open a small popup',
         "The main window's toolbar is a single row, without the Target URL "
         'and Scope fields',
+    )),
+    ('1.3.3', (
+        "DOMer action buttons sit in the popup's bottom left corner",
+        'DOMer Options menu is on the same line as the labels',
+        'DOMer Augmented DOM view has its missing label',
     )),
 )
 

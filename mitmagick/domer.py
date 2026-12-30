@@ -812,15 +812,21 @@ class DOMerDialog(tk.Toplevel):
 
     # ── UI scaffold (shared) ──
     def _build(self):
-        top = tk.Frame(self, bg=C['bg'])
-        top.pack(fill='x', padx=6, pady=(6, 0))
+        # One line: the first pane's label(s), see _head, and Options ▾ at the
+        # far right (in the same grid cell as a second label, over its right end).
+        top = self._top = tk.Frame(self, bg=C['bg'])
+        top.pack(fill='x', padx=8, pady=(6, 0))
+        top.columnconfigure((0, 1), weight=1, uniform='c')
+        self._heads = []
         self._opt_btn = scroll_menu(top, 'Options', self._options_items, width=10)
-        self._opt_btn.pack(side='right', padx=(8, 0))
-        self._actions = tk.Frame(top, bg=C['bg'])    # the mode's action buttons
-        self._actions.pack(side='left')
+        self._opt_btn.grid(row=0, column=1, sticky='e', pady=(0, 2))
+        # The mode's action buttons, bottom-left; packed before the panes so a
+        # short window never pushes them out.
+        self._actions = tk.Frame(self, bg=C['bg'])
+        self._actions.pack(side='bottom', anchor='w', padx=8, pady=(0, 8))
 
         self._body = tk.Frame(self, bg=C['bg'])
-        self._body.pack(fill='both', expand=True, padx=8, pady=(2, 4))
+        self._body.pack(fill='both', expand=True, padx=8, pady=(0, 4))
 
         tk.Label(self, text='Log', bg=C['bg'], font=C['font']).pack(
             anchor='w', padx=8)
@@ -838,9 +844,10 @@ class DOMerDialog(tk.Toplevel):
 
     def _show_mode(self):
         self._tables = []
-        for box in (self._actions, self._body):
-            for w in list(box.children.values()):
-                w.destroy()
+        for w in (self._heads + self._actions.winfo_children()
+                  + self._body.winfo_children()):
+            w.destroy()
+        self._heads = []
         builder = {'canary': self._build_canary, 'protopp': self._build_protopp,
                    'postmessage': self._build_postmessage,
                    'dom': self._build_dom}.get(self._mode, self._build_canary)
@@ -848,6 +855,15 @@ class DOMerDialog(tk.Toplevel):
         bind_rightclick_menu(self._body, self._opt_btn.open_menu)
         self._show_log()
         self._refresh_title()
+
+    def _head(self, *texts):
+        """Label the type's top pane(s) on the Options ▾ line: one label, or two
+        over two equal columns."""
+        for col, text in enumerate(texts):
+            lb = tk.Label(self._top, text=text, bg=C['bg'], font=C['font'])
+            lb.grid(row=0, column=col, sticky='sw', padx=(3 * col, 0))
+            lb.lower(self._opt_btn)
+            self._heads.append(lb)
 
     def _refresh_title(self):
         """The type and target are set from Options ▾, so the title shows them."""
@@ -971,8 +987,7 @@ class DOMerDialog(tk.Toplevel):
                               fg=C['action_fg'])
         self._trace_btn.pack(side='left')
 
-        tk.Label(b, text='Flows (source → sink)', bg=C['bg'],
-                 font=C['font']).pack(anchor='w')
+        self._head('Flows (source → sink)')
         # The detail pane is packed first (from the bottom) so a short window
         # shrinks the table, not the pane.
         dwrap = tk.Frame(b, bg=C['bg'])
@@ -1060,17 +1075,14 @@ class DOMerDialog(tk.Toplevel):
         mid.pack(fill='both', expand=True, pady=(0, 4))
         mid.columnconfigure(0, weight=1, uniform='c')
         mid.columnconfigure(1, weight=1, uniform='c')
-        mid.rowconfigure(1, weight=1)
-        tk.Label(mid, text='Pollution sources', bg=C['bg'],
-                 font=C['font']).grid(row=0, column=0, sticky='w')
-        tk.Label(mid, text='Gadgets → sinks', bg=C['bg'],
-                 font=C['font']).grid(row=0, column=1, sticky='w')
+        mid.rowconfigure(0, weight=1)
+        self._head('Pollution sources', 'Gadgets → sinks')
         swrap = tk.Frame(mid, bg=C['bg'])
-        swrap.grid(row=1, column=0, sticky='nsew', padx=(0, 3))
+        swrap.grid(row=0, column=0, sticky='nsew', padx=(0, 3))
         self._src_list = self._table(
             swrap, [('source', 'Source'), ('vector', 'Vector')])
         gwrap = tk.Frame(mid, bg=C['bg'])
-        gwrap.grid(row=1, column=1, sticky='nsew', padx=(3, 0))
+        gwrap.grid(row=0, column=1, sticky='nsew', padx=(3, 0))
         self._find_list = self._table(
             gwrap, [('gadget', 'Gadget'), ('sink', 'Sink')], self._find_selected)
 
@@ -1233,8 +1245,7 @@ class DOMerDialog(tk.Toplevel):
         Btn(self._actions, text='Monitor messages', command=self._run_monitor,
             bg=C['go_bg'], fg=C['action_fg']).pack(side='left')
 
-        tk.Label(b, text='Messages received', bg=C['bg'],
-                 font=C['font']).pack(anchor='w')
+        self._head('Messages received')
         mwrap = tk.Frame(b, bg=C['bg'])
         mwrap.pack(fill='both', expand=True)
         self._msg_list = self._table(
@@ -1334,6 +1345,7 @@ class DOMerDialog(tk.Toplevel):
         b = self._body
         Btn(self._actions, text='Snapshot DOM', command=self._run_snapshot,
             bg=C['go_bg'], fg=C['action_fg']).pack(side='left')
+        self._head('Live DOM (shadow roots expanded)')
         wrap = tk.Frame(b, bg=C['bg'])      # dedicated frame for dual_scrollbars
         wrap.pack(fill='both', expand=True)
         self._dom_txt = Text95(wrap, height=16)
