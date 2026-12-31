@@ -281,7 +281,7 @@ class Dialog(unittest.TestCase):
             self.assertNotIn(R.divider('Scan'), labels)
             i = labels.index(R.divider('Type'))
             self.assertEqual(set(labels[i + 1:i + 5]), {
-                '● Source → sink (canary)', '○ Prototype pollution',
+                '● Source → sink', '○ Prototype pollution',
                 '○ postMessage', '○ Augmented DOM'})
             # every type keeps its own sub-section, even with a single row
             for _k, name in R.DOM_MODES:
@@ -291,12 +291,54 @@ class Dialog(unittest.TestCase):
             self.assertEqual(labels.count('Clear log'), 4)   # one per type
             self.assertIn('☐ Cookie', labels)
             self.assertIn('Target URL / highlight canary', labels)
+            self.assertIn('Reset view', labels)        # Options ▾ ▸ View
             d._opt_btn.reopen_menu = lambda: None
             dict(d._options_items())['☐ Cookie']()
             self.assertTrue(d._src_vars['cookie'].get())
             dict(d._options_items())['○ postMessage']()
             self.assertEqual(d._mode, 'postmessage')
             self.assertIn('postMessage', d.title())
+        finally:
+            d.destroy()
+
+    def test_view_section_has_reset_view_and_columns(self):
+        d = R.DOMerDialog(_root, self._node())
+        try:
+            self.assertTrue(d._tables)                      # canary has a table
+            labels = _labels(R.standard_menu_order(d._options_items()))
+            self.assertIn(R.divider('View'), labels)        # a real View section
+            self.assertIn('Reset view', labels)
+            self.assertIn(R.subdivider('Columns'), labels)  # column show/hide
+            # every column of the current table is offered as a ☑ toggle
+            for _cid, title in d._tables[0]._dom_cols:
+                self.assertIn('☑ ' + title, labels)
+        finally:
+            d.destroy()
+
+    def test_augmented_dom_type_has_no_view_section(self):
+        # The Augmented DOM type is a text pane with no table — nothing to
+        # reset or hide, so no View section (a lone Reset view would flatten).
+        d = R.DOMerDialog(_root, self._node())
+        try:
+            d._pick_mode('dom')
+            labels = _labels(R.standard_menu_order(d._options_items()))
+            self.assertEqual(d._tables, [])
+            self.assertNotIn(R.divider('View'), labels)
+            self.assertNotIn('Reset view', labels)
+        finally:
+            d.destroy()
+
+    def test_reset_view_clears_sorts_and_unhides_columns(self):
+        d = R.DOMerDialog(_root, self._node())
+        try:
+            self.assertTrue(d._tables)
+            for tree in d._tables:
+                tree._dom_sorts = [(tree._dom_cols[0][0], 1)]
+                tree._dom_hidden = {tree._dom_cols[0][0]}
+            dict(R.standard_menu_order(d._options_items()))['Reset view']()
+            for tree in d._tables:
+                self.assertEqual(tree._dom_sorts, [])
+                self.assertEqual(tree._dom_hidden, set())
         finally:
             d.destroy()
             settle()
@@ -326,7 +368,7 @@ class Dialog(unittest.TestCase):
             d._set_busy(False)
             d._log_line('dom 1')
             self.assertEqual(shown(), 'dom 1')
-            clear_log_of('Source → sink (canary)')
+            clear_log_of('Source → sink')
             self.assertEqual(shown(), 'dom 1')
             self.assertEqual(d._logs['canary'], [])
             d._pick_mode('canary')
@@ -335,7 +377,7 @@ class Dialog(unittest.TestCase):
             clear_log_of('Augmented DOM')
             self.assertEqual(shown(), 'canary 3')
             self.assertEqual(d._logs['dom'], [])
-            clear_log_of('Source → sink (canary)')
+            clear_log_of('Source → sink')
             self.assertEqual(shown(), '')
         finally:
             d.destroy()
@@ -367,10 +409,10 @@ class Dialog(unittest.TestCase):
             settle()
 
     def test_labels_share_the_options_line(self):
-        want = {'canary': ['Flows (source → sink)'],
+        want = {'canary': ['Flows'],
                 'protopp': ['Pollution sources', 'Gadgets → sinks'],
                 'postmessage': ['Messages received'],
-                'dom': ['Live DOM (shadow roots expanded)']}
+                'dom': ['Live DOM']}
         d = R.DOMerDialog(_root, self._node())
         try:
             d.geometry('680x500')

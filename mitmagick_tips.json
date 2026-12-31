@@ -9954,21 +9954,21 @@
         },
         {
          "k": "li",
-         "s": "Open DOMer on the exercise — from a captured request, right-click ▸ **Send to DOMer**, or open **DOMer** from the Tools section of any **Options ▾** menu. Choose **Options ▾ ▸ Type ▸ Source → sink (canary)**, and set its **Target URL** (**Options ▾ ▸ Manage**) to the vulnerable page.",
+         "s": "Open DOMer on the exercise — from a captured request, right-click ▸ **Send to DOMer**, or open **DOMer** from the Tools section of any **Options ▾** menu. Choose **Options ▾ ▸ Type ▸ Source → sink**, and set its **Target URL** (**Options ▾ ▸ Manage**) to the vulnerable page.",
          "n": 1,
          "d": 0,
          "box": 0
         },
         {
          "k": "li",
-         "s": "In **Options ▾ ▸ Manage ▸ Source → sink (canary)**, tick **Query string**.",
+         "s": "In **Options ▾ ▸ Manage ▸ Source → sink**, tick **Query string**.",
          "n": 2,
          "d": 0,
          "box": 0
         },
         {
          "k": "li",
-         "s": "Click **Trace sources → sinks**. DOMer injects a unique canary into each ticked source and lists every DOM-XSS sink it reaches in the **Flows (source → sink)** table — here, `Query string → document.write`. Selecting the flow shows the value and its JavaScript stack trace.",
+         "s": "Click **Trace sources → sinks**. DOMer injects a unique canary into each ticked source and lists every DOM-XSS sink it reaches in the **Flows** table — here, `Query string → document.write`. Selecting the flow shows the value and its JavaScript stack trace.",
          "n": 3,
          "d": 0,
          "box": 0
@@ -10018,21 +10018,21 @@
         },
         {
          "k": "li",
-         "s": "Open DOMer on the exercise — from a captured request, right-click ▸ **Send to DOMer**, or open **DOMer** from the Tools section of any **Options ▾** menu. Choose **Options ▾ ▸ Type ▸ Source → sink (canary)**, and set its **Target URL** (**Options ▾ ▸ Manage**) to the vulnerable page.",
+         "s": "Open DOMer on the exercise — from a captured request, right-click ▸ **Send to DOMer**, or open **DOMer** from the Tools section of any **Options ▾** menu. Choose **Options ▾ ▸ Type ▸ Source → sink**, and set its **Target URL** (**Options ▾ ▸ Manage**) to the vulnerable page.",
          "n": 1,
          "d": 0,
          "box": 0
         },
         {
          "k": "li",
-         "s": "In **Options ▾ ▸ Manage ▸ Source → sink (canary)**, tick **Query string**.",
+         "s": "In **Options ▾ ▸ Manage ▸ Source → sink**, tick **Query string**.",
          "n": 2,
          "d": 0,
          "box": 0
         },
         {
          "k": "li",
-         "s": "Click **Trace sources → sinks**. DOMer injects a unique canary into each ticked source and lists every DOM-XSS sink it reaches in the **Flows (source → sink)** table — here, `Query string → document.write`. Selecting the flow shows the value and its JavaScript stack trace.",
+         "s": "Click **Trace sources → sinks**. DOMer injects a unique canary into each ticked source and lists every DOM-XSS sink it reaches in the **Flows** table — here, `Query string → document.write`. Selecting the flow shows the value and its JavaScript stack trace.",
          "n": 3,
          "d": 0,
          "box": 0
@@ -10080,21 +10080,21 @@
         },
         {
          "k": "li",
-         "s": "Open DOMer on the exercise — from a captured request, right-click ▸ **Send to DOMer**, or open **DOMer** from the Tools section of any **Options ▾** menu. Choose **Options ▾ ▸ Type ▸ Source → sink (canary)**, and set its **Target URL** (**Options ▾ ▸ Manage**) to the vulnerable page.",
+         "s": "Open DOMer on the exercise — from a captured request, right-click ▸ **Send to DOMer**, or open **DOMer** from the Tools section of any **Options ▾** menu. Choose **Options ▾ ▸ Type ▸ Source → sink**, and set its **Target URL** (**Options ▾ ▸ Manage**) to the vulnerable page.",
          "n": 1,
          "d": 0,
          "box": 0
         },
         {
          "k": "li",
-         "s": "In **Options ▾ ▸ Manage ▸ Source → sink (canary)**, tick **Query string**.",
+         "s": "In **Options ▾ ▸ Manage ▸ Source → sink**, tick **Query string**.",
          "n": 2,
          "d": 0,
          "box": 0
         },
         {
          "k": "li",
-         "s": "Click **Trace sources → sinks**. DOMer injects a unique canary into each ticked source and lists every DOM-XSS sink it reaches in the **Flows (source → sink)** table — here, `Query string → innerHTML`. Selecting the flow shows the value and its JavaScript stack trace.",
+         "s": "Click **Trace sources → sinks**. DOMer injects a unique canary into each ticked source and lists every DOM-XSS sink it reaches in the **Flows** table — here, `Query string → innerHTML`. Selecting the flow shows the value and its JavaScript stack trace.",
          "n": 3,
          "d": 0,
          "box": 0
@@ -10144,21 +10144,21 @@
         },
         {
          "k": "li",
-         "s": "Open DOMer on the exercise — from a captured request, right-click ▸ **Send to DOMer**, or open **DOMer** from the Tools section of any **Options ▾** menu. Choose **Options ▾ ▸ Type ▸ Source → sink (canary)**, and set its **Target URL** (**Options ▾ ▸ Manage**) to the vulnerable page.",
+         "s": "Open DOMer on the exercise — from a captured request, right-click ▸ **Send to DOMer**, or open **DOMer** from the Tools section of any **Options ▾** menu. Choose **Options ▾ ▸ Type ▸ Source → sink**, and set its **Target URL** (**Options ▾ ▸ Manage**) to the vulnerable page.",
          "n": 1,
          "d": 0,
          "box": 0
         },
         {
          "k": "li",
-         "s": "In **Options ▾ ▸ Manage ▸ Source → sink (canary)**, tick **Query string**.",
+         "s": "In **Options ▾ ▸ Manage ▸ Source → sink**, tick **Query string**.",
          "n": 2,
          "d": 0,
          "box": 0
         },
         {
          "k": "li",
-         "s": "Click **Trace sources → sinks**. DOMer injects a unique canary into each ticked source and lists every DOM-XSS sink it reaches in the **Flows (source → sink)** table — here, `Query string → a[href]` (the `returnPath` parameter lands in an anchor `href`). Selecting the flow shows the value and its JavaScript stack trace.",
+         "s": "Click **Trace sources → sinks**. DOMer injects a unique canary into each ticked source and lists every DOM-XSS sink it reaches in the **Flows** table — here, `Query string → a[href]` (the `returnPath` parameter lands in an anchor `href`). Selecting the flow shows the value and its JavaScript stack trace.",
          "n": 3,
          "d": 0,
          "box": 0
@@ -10227,21 +10227,21 @@
         },
         {
          "k": "li",
-         "s": "Open DOMer on the exercise — from a captured request, right-click ▸ **Send to DOMer**, or open **DOMer** from the Tools section of any **Options ▾** menu. Choose **Options ▾ ▸ Type ▸ Source → sink (canary)**, and set its **Target URL** (**Options ▾ ▸ Manage**) to the vulnerable page.",
+         "s": "Open DOMer on the exercise — from a captured request, right-click ▸ **Send to DOMer**, or open **DOMer** from the Tools section of any **Options ▾** menu. Choose **Options ▾ ▸ Type ▸ Source → sink**, and set its **Target URL** (**Options ▾ ▸ Manage**) to the vulnerable page.",
          "n": 1,
          "d": 0,
          "box": 0
         },
         {
          "k": "li",
-         "s": "In **Options ▾ ▸ Manage ▸ Source → sink (canary)**, tick **Hash fragment**, and tick **Auto-click / auto-fire after load**.",
+         "s": "In **Options ▾ ▸ Manage ▸ Source → sink**, tick **Hash fragment**, and tick **Auto-click / auto-fire after load**.",
          "n": 2,
          "d": 0,
          "box": 0
         },
         {
          "k": "li",
-         "s": "Click **Trace sources → sinks**. DOMer injects a unique canary into each ticked source and lists every DOM-XSS sink it reaches in the **Flows (source → sink)** table — here, `Hash fragment →` the jQuery selector sink. Selecting the flow shows the value and its JavaScript stack trace.",
+         "s": "Click **Trace sources → sinks**. DOMer injects a unique canary into each ticked source and lists every DOM-XSS sink it reaches in the **Flows** table — here, `Hash fragment →` the jQuery selector sink. Selecting the flow shows the value and its JavaScript stack trace.",
          "n": 3,
          "d": 0,
          "box": 0
@@ -10339,21 +10339,21 @@
         },
         {
          "k": "li",
-         "s": "Open DOMer on the exercise — from a captured request, right-click ▸ **Send to DOMer**, or open **DOMer** from the Tools section of any **Options ▾** menu. Choose **Options ▾ ▸ Type ▸ Source → sink (canary)**, and set its **Target URL** (**Options ▾ ▸ Manage**) to the vulnerable page.",
+         "s": "Open DOMer on the exercise — from a captured request, right-click ▸ **Send to DOMer**, or open **DOMer** from the Tools section of any **Options ▾** menu. Choose **Options ▾ ▸ Type ▸ Source → sink**, and set its **Target URL** (**Options ▾ ▸ Manage**) to the vulnerable page.",
          "n": 1,
          "d": 0,
          "box": 0
         },
         {
          "k": "li",
-         "s": "In **Options ▾ ▸ Manage ▸ Source → sink (canary)**, tick **Query string**.",
+         "s": "In **Options ▾ ▸ Manage ▸ Source → sink**, tick **Query string**.",
          "n": 2,
          "d": 0,
          "box": 0
         },
         {
          "k": "li",
-         "s": "Click **Trace sources → sinks**. DOMer injects a unique canary into each ticked source and lists every DOM-XSS sink it reaches in the **Flows (source → sink)** table — here, `Query string → eval` (the search term is reflected in a JSON response and passed to `eval()`). Selecting the flow shows the value and its JavaScript stack trace.",
+         "s": "Click **Trace sources → sinks**. DOMer injects a unique canary into each ticked source and lists every DOM-XSS sink it reaches in the **Flows** table — here, `Query string → eval` (the search term is reflected in a JSON response and passed to `eval()`). Selecting the flow shows the value and its JavaScript stack trace.",
          "n": 3,
          "d": 0,
          "box": 0
@@ -10855,7 +10855,7 @@
         },
         {
          "k": "li",
-         "s": "In **Send message (data)**, enter the payload and click **Send**. DOMer posts it to the page and flags any sink that echoes it in the **Log** (a `§MARK§` in the data is swapped for a unique marker):",
+         "s": "In **Send message**, enter the payload and click **Send**. DOMer posts it to the page and flags any sink that echoes it in the **Log** (a `§MARK§` in the data is swapped for a unique marker):",
          "n": 3,
          "d": 0,
          "box": 0
@@ -10956,7 +10956,7 @@
         },
         {
          "k": "li",
-         "s": "In **Send message (data)**, enter the payload and click **Send**. DOMer posts it to the page and flags any sink that echoes it in the **Log** (a `§MARK§` in the data is swapped for a unique marker):",
+         "s": "In **Send message**, enter the payload and click **Send**. DOMer posts it to the page and flags any sink that echoes it in the **Log** (a `§MARK§` in the data is swapped for a unique marker):",
          "n": 3,
          "d": 0,
          "box": 0
@@ -11052,7 +11052,7 @@
         },
         {
          "k": "li",
-         "s": "In **Send message (data)**, enter the payload and click **Send**. DOMer posts it to the page and flags any sink that echoes it in the **Log** (a `§MARK§` in the data is swapped for a unique marker):",
+         "s": "In **Send message**, enter the payload and click **Send**. DOMer posts it to the page and flags any sink that echoes it in the **Log** (a `§MARK§` in the data is swapped for a unique marker):",
          "n": 3,
          "d": 0,
          "box": 0
@@ -11129,7 +11129,7 @@
         },
         {
          "k": "p",
-         "s": "DOMer’s **Source → sink (canary)** type has a **Cookie** source: tick it in **Options ▾ ▸ Manage**, set the **Target URL** to a product page and click **Trace sources → sinks** to confirm the `lastViewedProduct` cookie flows into a DOM-XSS sink. Then deliver the attack to the victim with the iframe from the manual steps above. MitMagick has no built-in exploit server, so host the delivery page yourself; the manual walk-through above gives the exact markup.",
+         "s": "DOMer’s **Source → sink** type has a **Cookie** source: tick it in **Options ▾ ▸ Manage**, set the **Target URL** to a product page and click **Trace sources → sinks** to confirm the `lastViewedProduct` cookie flows into a DOM-XSS sink. Then deliver the attack to the victim with the iframe from the manual steps above. MitMagick has no built-in exploit server, so host the delivery page yourself; the manual walk-through above gives the exact markup.",
          "box": 0
         }
        ]
@@ -11184,7 +11184,7 @@
         },
         {
          "k": "p",
-         "s": "DOMer’s **Source → sink (canary)** type (Query string source) traces the `url` parameter into the `location` redirect sink: set the **Target URL** to the blog post page, click **Trace sources → sinks**, and the flow confirms the open redirect. Then build the exploit URL with your own server as the `url` value.",
+         "s": "DOMer’s **Source → sink** type (Query string source) traces the `url` parameter into the `location` redirect sink: set the **Target URL** to the blog post page, click **Trace sources → sinks**, and the flow confirms the open redirect. Then build the exploit URL with your own server as the `url` value.",
          "box": 0
         }
        ]
