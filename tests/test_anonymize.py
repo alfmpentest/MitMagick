@@ -150,41 +150,48 @@ class GlobalTab(unittest.TestCase):
         finally:
             d.destroy()
 
-    def test_auto_blocks_manual_fields(self):
+    def test_auto_shows_auto_panel_hides_manual(self):
         s = dict(R.load_settings())
         s['anonymize_requests'] = True
         s['anonymize_mode'] = 'auto'
         d, _ = self._dialog(s)
         try:
-            self.assertEqual(str(d._anon_perreq_cb.cget('state')), 'normal')
-            for ent in d._anon_manual_entries.values():
-                self.assertEqual(str(ent.cget('state')), 'disabled')
+            d.update_idletasks()
+            # Mode switch shown, Auto panel shown, Manual fields hidden.
+            self.assertEqual(d._anon_mode_row.winfo_manager(), 'grid')
+            self.assertEqual(d._anon_auto_panel.winfo_manager(), 'grid')
+            self.assertEqual(d._anon_manual_panel.winfo_manager(), '')
+            self.assertEqual(d._anon_manual_lbl.winfo_manager(), '')
         finally:
             d.destroy()
 
-    def test_manual_blocks_auto_controls_but_not_mode_switch(self):
+    def test_manual_shows_manual_fields_hides_auto_keeps_mode_switch(self):
         s = dict(R.load_settings())
         s['anonymize_requests'] = True
         s['anonymize_mode'] = 'manual'
         d, _ = self._dialog(s)
         try:
-            self.assertEqual(str(d._anon_perreq_cb.cget('state')), 'disabled')
-            self.assertEqual(str(d._anon_newid_btn.cget('state')), 'disabled')
-            self.assertEqual(str(d._anon_mode_cbs[0].cget('state')), 'normal')
-            for ent in d._anon_manual_entries.values():
-                self.assertEqual(str(ent.cget('state')), 'normal')
+            d.update_idletasks()
+            # Mode switch still shown; Auto panel hidden; Manual fields shown.
+            self.assertEqual(d._anon_mode_row.winfo_manager(), 'grid')
+            self.assertEqual(d._anon_auto_panel.winfo_manager(), '')
+            self.assertEqual(d._anon_manual_panel.winfo_manager(), 'grid')
+            self.assertEqual(d._anon_manual_lbl.winfo_manager(), 'grid')
         finally:
             d.destroy()
 
-    def test_disabled_blocks_everything(self):
+    def test_disabled_hides_everything_below_master_toggle(self):
         s = dict(R.load_settings())
         s['anonymize_requests'] = False
         d, _ = self._dialog(s)
         try:
-            self.assertEqual(str(d._anon_mode_cbs[0].cget('state')), 'disabled')
-            self.assertEqual(str(d._anon_perreq_cb.cget('state')), 'disabled')
-            for ent in d._anon_manual_entries.values():
-                self.assertEqual(str(ent.cget('state')), 'disabled')
+            d.update_idletasks()
+            self.assertEqual(d._anon_mode_lbl.winfo_manager(), '')
+            self.assertEqual(d._anon_mode_row.winfo_manager(), '')
+            self.assertEqual(d._anon_sep.winfo_manager(), '')
+            self.assertEqual(d._anon_auto_panel.winfo_manager(), '')
+            self.assertEqual(d._anon_manual_panel.winfo_manager(), '')
+            self.assertEqual(d._anon_manual_lbl.winfo_manager(), '')
         finally:
             d.destroy()
 
