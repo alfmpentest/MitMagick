@@ -46,7 +46,7 @@ def _csrf_arg(enabled):
 # ─────────────────────────────────────────────
 # Settings dialog
 # ─────────────────────────────────────────────
-APP_VERSION = '1.3.4'   # shown in Settings ▸ About next to the name
+APP_VERSION = '1.3.5'   # shown in Settings ▸ About next to the name
 
 # Settings ▸ Change log: (version, one line per new feature / fix) for every
 # published version. Add the new version's lines here when publishing it; the
@@ -196,6 +196,11 @@ CHANGELOG = (
         'theory pages show how DOMer finds them',
         'Knowledge base: the DOM XSS and prototype-pollution automation '
         'notes name DOMer',
+    )),
+    ('1.3.5', (
+        'Settings Global tab now shows only the controls the current choice '
+        'uses (Disabled hides all, Auto shows the auto panel, Manual shows the '
+        'manual fields) instead of greying them out',
     )),
 )
 
@@ -367,14 +372,18 @@ class SettingsDialog(_SettingsPopup):
         fingerprints (e.g. sqlmap's UA) never leak. Two ways, chosen by Mode:
         Auto (a random realistic identity, per-session or per-request) or Manual
         (the user's own values below; a blank field keeps that header's default).
-        Auto blocks the manual fields; Manual blocks the auto controls."""
+        Disabled hides everything below the master toggle; Auto shows only the
+        auto controls; Manual shows only the manual fields (like Manage AI, which
+        shows only the selected provider's row)."""
         page = tk.Frame(nb, bg=C['bg'], padx=12, pady=10)
         nb.add(page, text='Global')
         page.columnconfigure(1, weight=1)
 
         def _mklabel(text, r):
-            tk.Label(page, text=text, bg=C['bg'], font=C['font_b'], anchor='w',
-                     width=14).grid(row=r, column=0, sticky='nw', pady=6)
+            lab = tk.Label(page, text=text, bg=C['bg'], font=C['font_b'], anchor='w',
+                           width=14)
+            lab.grid(row=r, column=0, sticky='nw', pady=6)
+            return lab
 
         # ── Master toggle: Anonymize requests Enable / Disable ──
         _mklabel('Anonymize:', 0)
@@ -394,12 +403,12 @@ class SettingsDialog(_SettingsPopup):
                                'probes, Repeater/Fuzzer/Race/WebSocket and the '
                                'external CLI tools — so probes are not fingerprinted.')
 
-        # ── Mode: Auto / Manual ──
-        _mklabel('Mode:', 1)
+        # ── Mode: Auto / Manual (shown only while anonymisation is enabled) ──
+        self._anon_mode_lbl = _mklabel('Mode:', 1)
         self._anon_mode_var = tk.StringVar(
             value='manual' if self.settings.get('anonymize_mode', 'auto') == 'manual'
             else 'auto')
-        mrow = tk.Frame(page, bg=C['bg'])
+        self._anon_mode_row = mrow = tk.Frame(page, bg=C['bg'])
         mrow.grid(row=1, column=1, sticky='w', padx=(2, 0), pady=6)
         self._anon_mode_cbs = exclusive_checks(
             mrow, self._anon_mode_var, [('auto', 'Auto'), ('manual', 'Manual')],
@@ -410,12 +419,12 @@ class SettingsDialog(_SettingsPopup):
                        'identity picked at runtime. Manual: pin your own values '
                        'in the fields below.')
 
-        ttk.Separator(page, orient='horizontal').grid(
-            row=2, column=0, columnspan=2, sticky='ew', pady=8)
+        self._anon_sep = ttk.Separator(page, orient='horizontal')
+        self._anon_sep.grid(row=2, column=0, columnspan=2, sticky='ew', pady=8)
 
         # ── Auto panel: rotation + the active identity. Spans both columns (no
         #    label), so the New identity button sits at the extreme left. ──
-        auto = tk.Frame(page, bg=C['bg'])
+        self._anon_auto_panel = auto = tk.Frame(page, bg=C['bg'])
         auto.grid(row=3, column=0, columnspan=2, sticky='ew', pady=6)
         auto.columnconfigure(1, weight=1)
         self._anon_perreq_var = tk.IntVar(
@@ -439,15 +448,14 @@ class SettingsDialog(_SettingsPopup):
         self._anon_ua_box.grid(row=1, column=1, sticky='ew', padx=(8, 0),
                                pady=(6, 0))
 
-        ttk.Separator(page, orient='horizontal').grid(
-            row=4, column=0, columnspan=2, sticky='ew', pady=8)
-
         # ── Manual panel: one textline per identifying header. The label is on
-        #    its own line; the fields sit UNDER it, left-justified. ──
-        tk.Label(page, text='Manual headers:', bg=C['bg'], font=C['font_b'],
-                 anchor='w').grid(row=5, column=0, columnspan=2, sticky='w',
-                                  pady=(6, 2))
-        man = tk.Frame(page, bg=C['bg'])
+        #    its own line; the fields sit UNDER it, left-justified. (Only one of
+        #    the Auto / Manual panels is ever shown, so no divider between them.) ──
+        self._anon_manual_lbl = tk.Label(page, text='Manual headers:', bg=C['bg'],
+                                         font=C['font_b'], anchor='w')
+        self._anon_manual_lbl.grid(row=5, column=0, columnspan=2, sticky='w',
+                                   pady=(6, 2))
+        self._anon_manual_panel = man = tk.Frame(page, bg=C['bg'])
         man.grid(row=6, column=0, columnspan=2, sticky='w', pady=2)
         saved_manual = self.settings.get('anonymize_manual_headers', {}) or {}
         saved_lower = {str(k).lower(): v for k, v in saved_manual.items()}
@@ -491,29 +499,31 @@ class SettingsDialog(_SettingsPopup):
             pass
 
     def _anon_refresh_state(self, *_a):
-        """Enforce the Auto/Manual blocking: Disabled blocks everything; Auto
-        blocks the manual fields; Manual blocks the auto controls (the Auto/Manual
-        switch itself always stays live while anonymisation is enabled)."""
+        """Show only the controls the current choice uses (like Manage AI showing
+        one provider's row): Disabled hides everything below the master toggle;
+        Auto shows the Mode switch, the separator and the Auto panel; Manual shows
+        the Mode switch, the separator and the Manual fields."""
         enabled = self._anon_var.get() == 'enable'
         manual = self._anon_mode_var.get() == 'manual'
 
-        def _state(widget, on):
+        def _vis(widget, on):
+            if widget is None:
+                return
             try:
-                widget.config(state=('normal' if on else 'disabled'))
+                widget.grid() if on else widget.grid_remove()
             except tk.TclError:
                 pass
 
-        # Mode switch: live only while the feature is enabled.
-        for cb in getattr(self, '_anon_mode_cbs', []):
-            _state(cb, enabled)
-        # Auto controls: live only when enabled AND in Auto mode.
-        auto_on = enabled and not manual
-        _state(getattr(self, '_anon_perreq_cb', None), auto_on)
-        _state(getattr(self, '_anon_newid_btn', None), auto_on)
-        # Manual textlines: live only when enabled AND in Manual mode.
+        # Mode switch + divider: shown only while anonymisation is enabled.
+        _vis(getattr(self, '_anon_mode_lbl', None), enabled)
+        _vis(getattr(self, '_anon_mode_row', None), enabled)
+        _vis(getattr(self, '_anon_sep', None), enabled)
+        # Auto panel: shown only when enabled AND in Auto mode.
+        _vis(getattr(self, '_anon_auto_panel', None), enabled and not manual)
+        # Manual label + fields: shown only when enabled AND in Manual mode.
         man_on = enabled and manual
-        for ent in getattr(self, '_anon_manual_entries', {}).values():
-            _state(ent, man_on)
+        _vis(getattr(self, '_anon_manual_lbl', None), man_on)
+        _vis(getattr(self, '_anon_manual_panel', None), man_on)
         self._anon_update_preview()
 
     def _tab_interface(self, nb):
