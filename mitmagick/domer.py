@@ -67,7 +67,7 @@ DOM_CANARY_SOURCES = [
     ('cookie',         'Cookie'),
     ('localStorage',   'localStorage'),
     ('sessionStorage', 'sessionStorage'),
-    ('message',        'Web message (postMessage)'),
+    ('message',        'Web message'),
     ('form',           'Form fields'),
 ]
 
@@ -753,7 +753,7 @@ def dom_snapshot(base, canary='', log=None):
 # DOMer modes: (key, menu label). Options ▾ ▸ Type picks one; _show_mode
 # builds that mode's widgets into the swappable body frame.
 DOM_MODES = [
-    ('canary',      'Source → sink (canary)'),
+    ('canary',      'Source → sink'),
     ('protopp',     'Prototype pollution'),
     ('postmessage', 'postMessage'),
     ('dom',         'Augmented DOM'),
@@ -891,6 +891,7 @@ class DOMerDialog(tk.Toplevel):
         vsb.grid(row=0, column=1, sticky='ns')
         hsb.grid(row=1, column=0, sticky='ew')
         tree._dom_cols, tree._dom_sorts = cols, []
+        tree._dom_hidden = set()         # columns hidden via View ▸ Columns
         for cid, _title in cols:
             tree.heading(cid, command=lambda c=cid: self._sort_table(tree, c))
         # A long value makes the last column wider than the window; a centred
@@ -979,7 +980,7 @@ class DOMerDialog(tk.Toplevel):
         except tk.TclError:
             pass                    # the type was switched while a scan ran
 
-    # ── mode: Source → sink (canary) ──
+    # ── mode: Source → sink ──
     def _build_canary(self):
         b = self._body
         self._trace_btn = Btn(self._actions, text='Trace sources → sinks',
@@ -987,13 +988,13 @@ class DOMerDialog(tk.Toplevel):
                               fg=C['action_fg'])
         self._trace_btn.pack(side='left')
 
-        self._head('Flows (source → sink)')
+        self._head('Flows')
         # The detail pane is packed first (from the bottom) so a short window
         # shrinks the table, not the pane.
         dwrap = tk.Frame(b, bg=C['bg'])
         dwrap.pack(side='bottom', fill='x')
         self._flow_detail = dual_scrollbars(Text95(dwrap, height=7))
-        tk.Label(b, text='Selected flow — value & stack trace', bg=C['bg'],
+        tk.Label(b, text='Selected flow', bg=C['bg'],
                  font=C['font']).pack(side='bottom', anchor='w', pady=(4, 0))
         fwrap = tk.Frame(b, bg=C['bg'])
         fwrap.pack(fill='both', expand=True)
@@ -1253,7 +1254,7 @@ class DOMerDialog(tk.Toplevel):
 
         srow = tk.Frame(b, bg=C['bg'])
         srow.pack(fill='x', pady=(6, 0))
-        tk.Label(srow, text='Send message (data):', bg=C['bg'],
+        tk.Label(srow, text='Send message:', bg=C['bg'],
                  font=C['font']).pack(side='left')
         tk.Entry(srow, textvariable=self._pm_data_var, font=C['mono'],
                  bg=C['window'], fg=C['black'], relief='sunken', bd=2,
@@ -1345,7 +1346,7 @@ class DOMerDialog(tk.Toplevel):
         b = self._body
         Btn(self._actions, text='Snapshot DOM', command=self._run_snapshot,
             bg=C['go_bg'], fg=C['action_fg']).pack(side='left')
-        self._head('Live DOM (shadow roots expanded)')
+        self._head('Live DOM')
         wrap = tk.Frame(b, bg=C['bg'])      # dedicated frame for dual_scrollbars
         wrap.pack(fill='both', expand=True)
         self._dom_txt = Text95(wrap, height=16)
@@ -1417,9 +1418,31 @@ class DOMerDialog(tk.Toplevel):
                               lambda: self._edit_target(canary=True)))
             else:
                 items.append(('Target URL', self._edit_target))
+        # View: Reset view + a Columns sub-menu per table (like the OAST tool,
+        # also table-based). Only when the current type has a table — the
+        # Augmented DOM type shows a text pane with nothing to reset or hide.
+        if self._tables:
+            items.append((divider('View'), None))
+            items.append(('Reset view', self._reset_view))
+            for tree in self._tables:
+                items += column_menu_rows(tree, tree._dom_cols, tree._dom_hidden,
+                                          reopen=reopen)
         items += tools_rows(lambda: [self._log], self)
         items += guidance_rows()
         return items
+
+    def _reset_view(self):
+        """Options ▾ ▸ View ▸ Reset view — clear every table's sort (rows return
+        to capture order) and show every column again, then re-fit the columns."""
+        for tree in getattr(self, '_tables', ()):
+            try:
+                tree._dom_sorts = []
+                tree._dom_hidden.clear()
+                apply_column_visibility(tree, tree._dom_cols, tree._dom_hidden)
+                self._order_table(tree)
+                self._fit_table(tree)
+            except tk.TclError:
+                pass
 
     def _edit_target(self, canary=False):
         """The small popup for the target URL (plus the canary to highlight, for

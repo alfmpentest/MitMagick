@@ -46,7 +46,7 @@ def _csrf_arg(enabled):
 # ─────────────────────────────────────────────
 # Settings dialog
 # ─────────────────────────────────────────────
-APP_VERSION = '1.3.5'   # shown in Settings ▸ About next to the name
+APP_VERSION = '1.3.6'   # shown in Settings ▸ About next to the name
 
 # Settings ▸ Change log: (version, one line per new feature / fix) for every
 # published version. Add the new version's lines here when publishing it; the
@@ -201,6 +201,13 @@ CHANGELOG = (
         'Settings Global tab now shows only the controls the current choice '
         'uses (Disabled hides all, Auto shows the auto panel, Manual shows the '
         'manual fields) instead of greying them out',
+    )),
+    ('1.3.6', (
+        'DOMer Options ▾ now has a View section: Reset view (clears table '
+        'sorts and shows every column) and a Columns submenu to show/hide '
+        "each table's columns",
+        'DOMer labels no longer carry helper text in parentheses or after a '
+        'dash',
     )),
 )
 
